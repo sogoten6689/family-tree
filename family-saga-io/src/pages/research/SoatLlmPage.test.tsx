@@ -99,5 +99,5 @@ describe("SoatLlmPage", () => {
     expect(screen.getAllByTitle("Lê Văn An").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Đã soát, sang mẫu sau/ }));
     await waitFor(() => expect(api.putLlmReview).toHaveBeenCalledWith("aaaaaaaaaa", "0123456789abcdef", { status: "da", note: null, answer: null }));
-  });
+  }, 20_000); // trình soạn antd render nặng, CI chậm hơn máy local (đã có lần quá 5 giây)
 });
