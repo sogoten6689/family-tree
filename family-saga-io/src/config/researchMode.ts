@@ -13,11 +13,28 @@ export function researchMode(): boolean {
   return ["1", "true", "yes"].includes(String(import.meta.env.VITE_RESEARCH_MODE ?? "").trim().toLowerCase());
 }
 
-/** Trang còn mở: nghiên cứu, gia phả công khai (chỉ xem), đăng nhập (đường dẫn riêng để soát). */
-export function isResearchPath(pathname: string): boolean {
+/** Gia phả công khai (chỉ xem) — không nằm trong menu, chỉ có thẻ ở trang chủ khi được bật. */
+export const PUBLIC_TREES = "/gia-pha";
+
+/**
+ * Tính năng đang hiện, ghi bằng đường dẫn (mục trong RESEARCH_NAV hoặc PUBLIC_TREES).
+ * Rỗng = web trống: chỉ còn trang chủ trống, đăng nhập/đăng xuất. Mở lại tính năng nào thì thêm
+ * đường dẫn của nó vào đây — menu, thẻ trang chủ và quyền vào trang tự theo.
+ */
+export const RESEARCH_ENABLED: readonly string[] = [];
+
+/** Trang còn mở: trang chủ, đăng nhập và các tính năng đang bật (kể cả trang con của chúng). */
+export function isResearchPath(pathname: string, enabled: readonly string[] = RESEARCH_ENABLED): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";
-  if (path === "/login" || path === "/403") return true;
-  return ["/nghien-cuu", "/gia-pha"].some((base) => path === base || path.startsWith(`${base}/`));
+  if (path === "/login" || path === "/403" || path === RESEARCH_START) return true;
+  return enabled.some((base) => path === base || path.startsWith(`${base}/`));
+}
+
+/** Menu chỉ gồm tính năng đang bật; nhóm không còn mục nào thì ẩn luôn. */
+export function visibleResearchNav(enabled: readonly string[] = RESEARCH_ENABLED): ResearchNavGroup[] {
+  return RESEARCH_NAV.map((g) => ({ ...g, children: g.children.filter((c) => enabled.includes(c.key)) })).filter(
+    (g) => g.children.length > 0,
+  );
 }
 
 export interface ResearchNavGroup {
@@ -29,7 +46,7 @@ export interface ResearchNavGroup {
   children: { key: string; label: string; desc: string; admin?: boolean }[];
 }
 
-/** Menu của chế độ nghiên cứu; `key` của mục con chính là đường dẫn. */
+/** Mọi tính năng của chế độ nghiên cứu (danh mục); `key` của mục con chính là đường dẫn. Hiện hay ẩn do RESEARCH_ENABLED. */
 export const RESEARCH_NAV: ResearchNavGroup[] = [
   {
     key: "research-pipeline",

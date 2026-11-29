@@ -25,7 +25,7 @@ import { CORE_NAV_PATHS, isCoreNavKey, resolveMenuKey, roleHomePath, type NavRol
 import { DEVELOPER_NAV_ITEMS, getDeveloperNavItem, isDeveloperPath } from "@/config/developerRoutes";
 import { buildBreadcrumb } from "@/config/breadcrumbs";
 import { getPageTitleKey } from "@/config/pages";
-import { RESEARCH_NAV, RESEARCH_START, researchMode } from "@/config/researchMode";
+import { RESEARCH_START, researchMode, visibleResearchNav } from "@/config/researchMode";
 import { useAuth } from "@/contexts/AuthContext";
 
 const DEVELOPER_ICON_MAP: Record<string, React.ReactNode> = {
@@ -55,7 +55,7 @@ const RoleLayout = () => {
 
   useEffect(() => {
     if (research) {
-      setMenuOpenKeys(RESEARCH_NAV.map((group) => group.key));
+      setMenuOpenKeys(visibleResearchNav().map((group) => group.key));
       return;
     }
     setMenuOpenKeys(isDeveloperPath(location.pathname) ? ["developer"] : []);
@@ -67,7 +67,7 @@ const RoleLayout = () => {
   const menuItems = useMemo((): MenuProps["items"] => {
     // Chế độ nghiên cứu: một menu chung cho mọi vai trò.
     if (research) {
-      return RESEARCH_NAV.map((group) => ({
+      return visibleResearchNav().map((group) => ({
         key: group.key,
         label: group.label,
         icon: group.key === "research-pipeline" ? <PartitionOutlined /> : <ExperimentOutlined />,

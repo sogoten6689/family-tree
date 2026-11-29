@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 import { ResearchGate } from "@/components/ResearchGate";
 import { roleHomePath } from "@/config/coreNav";
-import { RESEARCH_HOME, RESEARCH_START, isResearchPath, researchMode } from "@/config/researchMode";
+import { RESEARCH_ENABLED, RESEARCH_HOME, RESEARCH_NAV, RESEARCH_START, isResearchPath, researchMode, visibleResearchNav } from "@/config/researchMode";
 
 type FakeAuth = { user: null; isAuthenticated: boolean; isAdmin: boolean; isLoading: boolean; logout: () => void };
 let auth: FakeAuth = { user: null, isAuthenticated: false, isAdmin: false, isLoading: false, logout: () => {} };
@@ -37,7 +37,7 @@ describe("chế độ nghiên cứu", { timeout: 15000 }, () => {
     expect(screen.getByText("trang khác")).toBeInTheDocument();
   });
 
-  it.each(["/", "/register", "/huong-dan", "/genealogy-extractor", "/user/profile", "/admin/users", "/gia-pha-x"])(
+  it.each(["/", "/register", "/huong-dan", "/genealogy-extractor", "/user/profile", "/admin/users", "/gia-pha-x", "/gia-pha", "/nghien-cuu/tien-do", "/nghien-cuu/soat-llm"])(
     "đóng %s, chuyển về trang chủ nghiên cứu",
     (path) => {
       vi.stubEnv("VITE_RESEARCH_MODE", "1");
@@ -46,8 +46,25 @@ describe("chế độ nghiên cứu", { timeout: 15000 }, () => {
     },
   );
 
-  it.each(["/login", "/nghien-cuu", "/gia-pha", "/gia-pha/abc", "/nghien-cuu/tien-do", "/nghien-cuu/quan-ly/", "/nghien-cuu/soat-llm"])("giữ %s", (path) => {
+  it("hiện tại web trống: chưa bật tính năng nào", () => {
+    expect(RESEARCH_ENABLED).toEqual([]);
+    expect(visibleResearchNav()).toEqual([]);
+  });
+
+  it.each(["/login", "/nghien-cuu", "/nghien-cuu/"])("luôn giữ %s", (path) => {
     expect(isResearchPath(path)).toBe(true);
+  });
+
+  it("bật tính năng nào thì trang đó (và trang con) mở, menu chỉ hiện nó", () => {
+    const enabled = ["/nghien-cuu/tien-do", "/gia-pha"];
+    expect(["/nghien-cuu/tien-do", "/gia-pha/abc"].every((p) => isResearchPath(p, enabled))).toBe(true);
+    expect(isResearchPath("/nghien-cuu/soat-llm", enabled)).toBe(false);
+    expect(visibleResearchNav(enabled).map((g) => [g.label, g.children.map((c) => c.label)])).toEqual([["OCR · Dịch · Dóng", ["Tiến độ"]]]);
+  });
+
+  it("mỗi mục menu đều có đường dẫn riêng", () => {
+    const keys = RESEARCH_NAV.flatMap((g) => g.children.map((c) => c.key));
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   it("trang chủ của mọi vai trò là trang chủ nghiên cứu", () => {
@@ -55,7 +72,7 @@ describe("chế độ nghiên cứu", { timeout: 15000 }, () => {
     expect([roleHomePath("guest"), roleHomePath("user"), roleHomePath("admin")]).toEqual(Array(3).fill(RESEARCH_START));
   });
 
-  it.each([false, true])("menu chỉ còn phần nghiên cứu (đã đăng nhập: %s)", (loggedIn) => {
+  it.each([false, true])("web trống: menu rỗng, còn nút Trang chủ và đăng nhập/đăng xuất (đã đăng nhập: %s)", (loggedIn) => {
     vi.stubEnv("VITE_RESEARCH_MODE", "1");
     auth = { ...auth, isAuthenticated: loggedIn, isAdmin: loggedIn };
     render(
@@ -68,16 +85,7 @@ describe("chế độ nghiên cứu", { timeout: 15000 }, () => {
       </MemoryRouter>,
     );
     const labels = Array.from(document.querySelectorAll(".ant-menu-item, .ant-menu-submenu-title")).map((e) => e.textContent);
-    expect(labels).toEqual([
-      "OCR · Dịch · Dóng",
-      "Đối chiếu & soát",
-      "Tiến độ",
-      "Trích xuất LLM",
-      "Soát nhãn LLM",
-      "Thông tin nghiên cứu",
-      "Quản lý nghiên cứu",
-      "Ôn tập bảo vệ",
-    ]);
+    expect(labels).toEqual([]);
     expect(screen.getByText("Trang chủ", { selector: "button span" })).toBeInTheDocument();
     expect(screen.queryByText("Đăng nhập") !== null).toBe(!loggedIn);
     expect(screen.queryByText("Đăng ký")).toBeNull();
