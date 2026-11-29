@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 import { ResearchGate } from "@/components/ResearchGate";
 import { roleHomePath } from "@/config/coreNav";
-import { RESEARCH_HOME, isResearchPath, researchMode } from "@/config/researchMode";
+import { RESEARCH_HOME, RESEARCH_START, isResearchPath, researchMode } from "@/config/researchMode";
 
 type FakeAuth = { user: null; isAuthenticated: boolean; isAdmin: boolean; isLoading: boolean; logout: () => void };
 let auth: FakeAuth = { user: null, isAuthenticated: false, isAdmin: false, isLoading: false, logout: () => {} };
@@ -23,7 +23,7 @@ const renderGate = (path: string) =>
     <MemoryRouter initialEntries={[path]}>
       <ResearchGate>
         <Routes>
-          <Route path={RESEARCH_HOME} element={<div>trang đối chiếu</div>} />
+          <Route path={RESEARCH_START} element={<div>trang chủ nghiên cứu</div>} />
           <Route path="*" element={<div>trang khác</div>} />
         </Routes>
       </ResearchGate>
@@ -38,21 +38,21 @@ describe("chế độ nghiên cứu", { timeout: 15000 }, () => {
   });
 
   it.each(["/", "/register", "/huong-dan", "/genealogy-extractor", "/user/profile", "/admin/users", "/gia-pha-x"])(
-    "đóng %s, chuyển về trang đối chiếu",
+    "đóng %s, chuyển về trang chủ nghiên cứu",
     (path) => {
       vi.stubEnv("VITE_RESEARCH_MODE", "1");
       renderGate(path);
-      expect(screen.getByText("trang đối chiếu")).toBeInTheDocument();
+      expect(screen.getByText("trang chủ nghiên cứu")).toBeInTheDocument();
     },
   );
 
-  it.each(["/login", "/gia-pha", "/gia-pha/abc", "/nghien-cuu/tien-do", "/nghien-cuu/quan-ly/", "/nghien-cuu/soat-llm"])("giữ %s", (path) => {
+  it.each(["/login", "/nghien-cuu", "/gia-pha", "/gia-pha/abc", "/nghien-cuu/tien-do", "/nghien-cuu/quan-ly/", "/nghien-cuu/soat-llm"])("giữ %s", (path) => {
     expect(isResearchPath(path)).toBe(true);
   });
 
-  it("trang chủ của mọi vai trò là trang đối chiếu", () => {
+  it("trang chủ của mọi vai trò là trang chủ nghiên cứu", () => {
     vi.stubEnv("VITE_RESEARCH_MODE", "1");
-    expect([roleHomePath("guest"), roleHomePath("user"), roleHomePath("admin")]).toEqual(Array(3).fill(RESEARCH_HOME));
+    expect([roleHomePath("guest"), roleHomePath("user"), roleHomePath("admin")]).toEqual(Array(3).fill(RESEARCH_START));
   });
 
   it.each([false, true])("menu chỉ còn phần nghiên cứu (đã đăng nhập: %s)", (loggedIn) => {
@@ -78,7 +78,8 @@ describe("chế độ nghiên cứu", { timeout: 15000 }, () => {
       "Quản lý nghiên cứu",
       "Ôn tập bảo vệ",
     ]);
-    expect(screen.queryByText("Đăng nhập")).toBeNull();
+    expect(screen.getByText("Trang chủ", { selector: "button span" })).toBeInTheDocument();
+    expect(screen.queryByText("Đăng nhập") !== null).toBe(!loggedIn);
     expect(screen.queryByText("Đăng ký")).toBeNull();
     expect(screen.queryByText("Đăng xuất") !== null).toBe(loggedIn);
   });

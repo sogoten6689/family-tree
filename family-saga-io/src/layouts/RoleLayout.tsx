@@ -25,7 +25,7 @@ import { CORE_NAV_PATHS, isCoreNavKey, resolveMenuKey, roleHomePath, type NavRol
 import { DEVELOPER_NAV_ITEMS, getDeveloperNavItem, isDeveloperPath } from "@/config/developerRoutes";
 import { buildBreadcrumb } from "@/config/breadcrumbs";
 import { getPageTitleKey } from "@/config/pages";
-import { RESEARCH_NAV, researchMode } from "@/config/researchMode";
+import { RESEARCH_NAV, RESEARCH_START, researchMode } from "@/config/researchMode";
 import { useAuth } from "@/contexts/AuthContext";
 
 const DEVELOPER_ICON_MAP: Record<string, React.ReactNode> = {
@@ -68,8 +68,11 @@ const RoleLayout = () => {
     // Chế độ nghiên cứu: một menu chung cho mọi vai trò.
     if (research) {
       return RESEARCH_NAV.map((group) => ({
-        ...group,
+        key: group.key,
+        label: group.label,
         icon: group.key === "research-pipeline" ? <PartitionOutlined /> : <ExperimentOutlined />,
+        // Chỉ đưa key/label vào menu; desc, admin dành cho trang chủ (antd sẽ ghi trường lạ ra DOM).
+        children: group.children.map(({ key, label }) => ({ key, label })),
       }));
     }
     if (role === "guest") return coreNavItems;
@@ -150,12 +153,24 @@ const RoleLayout = () => {
     },
   }[role];
 
-  // Chế độ nghiên cứu không mời đăng nhập/đăng ký; ai đã đăng nhập (để soát) chỉ cần nút đăng xuất.
-  const researchAccountSlot = isAuthenticated ? (
-    <Button block icon={<LogoutOutlined />} danger onClick={logout}>
-      {t("auth.logout", { defaultValue: "Đăng xuất" })}
-    </Button>
-  ) : null;
+  // Chế độ nghiên cứu: nút về trang chủ; khách thấy nút đăng nhập (không mời đăng ký), ai đã đăng nhập thấy đăng xuất.
+  const researchAccountSlot = (
+    <>
+      <Button block icon={<HomeOutlined />} onClick={() => navigate(RESEARCH_START)}>
+        {t("common.backHome", { defaultValue: "Trang chủ" })}
+      </Button>
+      {isAuthenticated ? (
+        <Button block icon={<LogoutOutlined />} danger onClick={logout}>
+          {t("auth.logout", { defaultValue: "Đăng xuất" })}
+        </Button>
+      ) : (
+        <Button block type="primary" icon={<LoginOutlined />}
+          onClick={() => navigate("/login", { state: { from: location.pathname + location.search } })}>
+          {t("auth.loginBtn", { defaultValue: "Đăng nhập" })}
+        </Button>
+      )}
+    </>
+  );
 
   const accountSlot = research ? (
     researchAccountSlot
