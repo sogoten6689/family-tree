@@ -53,6 +53,19 @@ cd family-saga-io && npm run dev                                      # http://l
   thì trang tự cập nhật trong vòng 3 giây. Muốn chỉ định thư mục khác: `LLM_SOAT_DIRS=/a:/b`.
   Chạy bằng Docker thì phải mount thư mục dữ liệu vào container và đặt `LLM_SOAT_DIRS`, nếu không trang báo
   "Chưa có bộ dữ liệu".
+- **Production (VPS):** backend mount `/home/ubuntu/family-tree-llm-data` (biến `LLM_DATA_DIR` trong
+  `Jenkinsfile`) vào `/app/llm_data`. Đưa dữ liệu lên (chạy từ gốc repo, chỉ gửi file cần cho trang soát,
+  không ghi đè `*.reviews.json` đã soát trên VPS):
+
+  ```bash
+  rsync -av --exclude='*.reviews.json' --exclude='*.reviewed.jsonl' --prune-empty-dirs \
+    --include='/01_interim/' --include='/01_interim/llm_synthetic/***' \
+    --include='/03_derived/' --include='/03_derived/llm_sft/' --include='/03_derived/llm_sft/v3_persons/***' \
+    --include='/03_derived/gia_pha/' --include='/03_derived/gia_pha/*/' --include='/03_derived/gia_pha/*/pha_he.txt' \
+    --exclude='*' data/ vps-caohoc:family-tree-llm-data/
+  ```
+
+  Lấy nhãn đã soát trên production về máy: `rsync -av --include='*/' --include='*.reviews.json' --include='*.reviewed.jsonl' --exclude='*' vps-caohoc:family-tree-llm-data/ data/`.
 - Trang chi tiết: tên trong đoạn văn được tô màu, cây vẽ theo đời, dòng sơ đồ gốc có nhắc các tên đó,
   cảnh báo giống `validate_data.py`, bảng sửa người và quan hệ.
 - Kết quả soát lưu ở `<tên file>.reviews.json` cạnh file gốc (khoá theo nội dung đoạn, sinh lại file vẫn giữ).
