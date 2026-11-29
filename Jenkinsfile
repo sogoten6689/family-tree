@@ -18,6 +18,9 @@ pipeline {
         // compose là localhost:9002 → trình duyệt người dùng không tải được ảnh.
         MINIO_PUBLIC_ENDPOINT = 'https://giapha.kimtudien.com.vn'
         WEB_URL = 'https://giapha.kimtudien.com.vn'
+        // Dữ liệu soát nhãn LLM trên host VPS (không nằm trong git, đưa lên bằng rsync — xem
+        // research/llm_extraction/README.md). Mount vào backend ở /app/llm_data.
+        LLM_DATA_DIR = '/home/ubuntu/family-tree-llm-data'
     }
     triggers {
         // Tu build khi co commit moi tren master. Webhook GitHub -> Jenkins co

@@ -42,8 +42,13 @@ services:
       - ./nlp_family_extractor/data:/app/data
       # Model NER đã huấn luyện (ONNX int8) — không nằm trong git; xem docs/planning/NER_WORK_LOG.md
       - ./models:/app/models:ro
+      # Dữ liệu soát nhãn LLM (/nghien-cuu/soat-llm): repo dữ liệu thu gọn gồm 01_interim/llm_synthetic,
+      # 03_derived/llm_sft, 03_derived/gia_pha/<cây>/pha_he.txt. Nhãn soát ghi vào đây (<tên>.reviews.json).
+      # VPS đặt LLM_DATA_DIR trong Jenkinsfile; local mặc định là repo dữ liệu ./data.
+      - ${LLM_DATA_DIR:-./data}:/app/llm_data
     environment:
       RESEARCH_MODE: ${RESEARCH_MODE:-1}
+      LLM_DATA_ROOT: /app/llm_data
       NER_MODEL_DIR_VI: ${NER_MODEL_DIR_VI:-/app/models/ner_vi}
       NER_THREADS: ${NER_THREADS:-4}
       MYSQL_HOST: mysql
