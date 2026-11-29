@@ -16,10 +16,23 @@ vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth }));
 
 import ResearchHomePage from "./ResearchHomePage";
 
-const renderPage = () => render(<MemoryRouter><ResearchHomePage /></MemoryRouter>);
+const ALL = [...RESEARCH_NAV.flatMap((g) => g.children.map((c) => c.key)), "/gia-pha"];
+const renderPage = (enabled: readonly string[] = ALL) => render(<MemoryRouter><ResearchHomePage enabled={enabled} /></MemoryRouter>);
 
 describe("ResearchHomePage", () => {
-  it("có thẻ dẫn tới mọi tính năng trong menu và gia phả công khai", () => {
+  it("chưa bật tính năng nào thì trang trống", () => {
+    const { container } = renderPage([]);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("chỉ hiện thẻ của tính năng đang bật", () => {
+    renderPage(["/nghien-cuu/tien-do"]);
+    expect(screen.getByText("Tiến độ")).toBeInTheDocument();
+    expect(screen.queryByText("Soát nhãn LLM")).toBeNull();
+    expect(screen.queryByText("Gia phả công khai")).toBeNull();
+  });
+
+  it("bật hết thì có thẻ dẫn tới mọi tính năng và gia phả công khai", () => {
     renderPage();
     for (const item of RESEARCH_NAV.flatMap((g) => g.children)) {
       expect(screen.getByText(item.label).closest("a")).toHaveAttribute("href", item.key);

@@ -2,13 +2,19 @@ import { ApartmentOutlined, LoginOutlined } from "@ant-design/icons";
 import { Alert, Button, Card, Col, Row, Space, Tag, Typography } from "antd";
 import { Link, useNavigate } from "react-router-dom";
 
-import { RESEARCH_NAV } from "@/config/researchMode";
+import { PUBLIC_TREES, RESEARCH_ENABLED, visibleResearchNav } from "@/config/researchMode";
 import { useAuth } from "@/contexts/AuthContext";
 
-/** Trang chủ chế độ nghiên cứu: giới thiệu ngắn và một thẻ cho mỗi tính năng trong menu. */
-export default function ResearchHomePage() {
+/**
+ * Trang chủ chế độ nghiên cứu: một thẻ cho mỗi tính năng đang bật (RESEARCH_ENABLED).
+ * Chưa bật tính năng nào thì trang để trống hoàn toàn.
+ */
+export default function ResearchHomePage({ enabled = RESEARCH_ENABLED }: { enabled?: readonly string[] }) {
   const { isAuthenticated, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const groups = visibleResearchNav(enabled);
+  const showTrees = enabled.includes(PUBLIC_TREES);
+  if (!groups.length && !showTrees) return null;
 
   return (
     <Space orientation="vertical" size="large" style={{ width: "100%" }}>
@@ -36,7 +42,7 @@ export default function ResearchHomePage() {
         />
       )}
 
-      {RESEARCH_NAV.map((group) => (
+      {groups.map((group) => (
         <section key={group.key} aria-labelledby={`nhom-${group.key}`}>
           <Typography.Title level={4} id={`nhom-${group.key}`} style={{ marginBottom: 2 }}>
             {group.label}
@@ -62,6 +68,7 @@ export default function ResearchHomePage() {
         </section>
       ))}
 
+      {showTrees && (
       <section aria-labelledby="nhom-gia-pha">
         <Typography.Title level={4} id="nhom-gia-pha" style={{ marginBottom: 2 }}>
           Gia phả
@@ -69,7 +76,7 @@ export default function ResearchHomePage() {
         <Typography.Paragraph type="secondary">Các cây gia phả công khai, chỉ xem.</Typography.Paragraph>
         <Row gutter={[16, 16]}>
           <Col xs={24} sm={12} lg={8}>
-            <Link to="/gia-pha" style={{ display: "block", height: "100%" }}>
+            <Link to={PUBLIC_TREES} style={{ display: "block", height: "100%" }}>
               <Card hoverable size="small" style={{ height: "100%" }} title={<Space size={6}><ApartmentOutlined />Gia phả công khai</Space>}>
                 <Typography.Text type="secondary">Danh sách cây gia phả đã dựng, mở từng cây để xem sơ đồ.</Typography.Text>
               </Card>
@@ -77,6 +84,7 @@ export default function ResearchHomePage() {
           </Col>
         </Row>
       </section>
+      )}
     </Space>
   );
 }
