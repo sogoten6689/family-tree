@@ -26,6 +26,10 @@ export interface AppShellProps {
   pageTitle: ReactNode;
   /** Extra header content before Language/Theme — used by Admin (name · role + logout). */
   headerExtra?: ReactNode;
+  /** Ngay dưới tên (trước menu) — chế độ nghiên cứu đặt nút đăng nhập ở đây. */
+  sidebarTop?: ReactNode;
+  /** Sau menu — trang đang mở tự đưa nội dung vào (ví dụ danh sách trang của bộ). */
+  sidebarExtra?: ReactNode;
 }
 
 /**
@@ -45,6 +49,8 @@ const AppShell = ({
   breadcrumbItems,
   pageTitle,
   headerExtra,
+  sidebarTop,
+  sidebarExtra,
 }: AppShellProps) => {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -73,6 +79,8 @@ const AppShell = ({
         )}
       </div>
 
+      {sidebarTop && <div className="space-y-2 px-4 pb-3">{sidebarTop}</div>}
+
       <Menu
         mode="inline"
         theme="dark"
@@ -84,7 +92,9 @@ const AppShell = ({
         onClick={handleMenuClick}
       />
 
-      <div className="mt-auto space-y-2 px-4 pb-4 pt-4">{accountSlot}</div>
+      {sidebarExtra}
+
+      {accountSlot && <div className="mt-auto space-y-2 px-4 pb-4 pt-4">{accountSlot}</div>}
     </>
   );
 
@@ -139,7 +149,7 @@ const AppShell = ({
             />
             <div className="min-w-0">
               {/* Breadcrumb chỉ hiện từ màn hình vừa trở lên: trên điện thoại chỉ giữ tiêu đề trang. */}
-              {!isMobile && <Breadcrumb items={breadcrumbItems} />}
+              {!isMobile && !!breadcrumbItems?.length && <Breadcrumb items={breadcrumbItems} />}
               <Typography.Title level={isMobile ? 5 : 4} className="!mb-0 !mt-1 truncate">
                 {pageTitle}
               </Typography.Title>

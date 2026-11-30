@@ -34,6 +34,7 @@ import DoiChieuPage from "./pages/research/DoiChieuPage";
 import TienDoPage from "./pages/research/TienDoPage";
 import SoatLlmPage from "./pages/research/SoatLlmPage";
 import ResearchHomePage from "./pages/research/ResearchHomePage";
+import DoiSoatOcrPage from "./pages/research/DoiSoatOcrPage";
 import ForbiddenPage from "./pages/ForbiddenPage";
 import HannomConfigPage from "./pages/developer/HannomConfigPage";
 import SettingsPage from "./pages/developer/SettingsPage";
@@ -89,6 +90,7 @@ const AppContent = () => (
               <Route path="/nghien-cuu/doi-chieu" element={<DoiChieuPage />} />
               <Route path="/nghien-cuu/tien-do" element={<TienDoPage />} />
               <Route path="/nghien-cuu" element={<ResearchHomePage />} />
+              <Route path="/nghien-cuu/doi-soat-ocr" element={<DoiSoatOcrPage />} />
               <Route path="/nghien-cuu/soat-llm" element={<SoatLlmPage />} />
 
               {/* ── User (đã đăng nhập) ── */}

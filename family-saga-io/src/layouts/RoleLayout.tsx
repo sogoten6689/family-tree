@@ -13,7 +13,7 @@ import {
   UserAddOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import { Button, Card, Spin, Typography } from "antd";
+import { Button, Card, Spin, Tag, Typography } from "antd";
 import type { MenuProps } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -25,7 +25,8 @@ import { CORE_NAV_PATHS, isCoreNavKey, resolveMenuKey, roleHomePath, type NavRol
 import { DEVELOPER_NAV_ITEMS, getDeveloperNavItem, isDeveloperPath } from "@/config/developerRoutes";
 import { buildBreadcrumb } from "@/config/breadcrumbs";
 import { getPageTitleKey } from "@/config/pages";
-import { RESEARCH_START, researchMode, visibleResearchNav } from "@/config/researchMode";
+import { RESEARCH_START, researchMenu, researchMode } from "@/config/researchMode";
+import { SidebarSlotContext, type SidebarSlot } from "@/layouts/sidebarSlot";
 import { useAuth } from "@/contexts/AuthContext";
 
 const DEVELOPER_ICON_MAP: Record<string, React.ReactNode> = {
@@ -49,13 +50,14 @@ const RoleLayout = () => {
   const location = useLocation();
   const { user, isAuthenticated, isAdmin, isLoading, logout } = useAuth();
   const [menuOpenKeys, setMenuOpenKeys] = useState<string[]>([]);
+  const [slot, setSlot] = useState<SidebarSlot | null>(null);
 
   const role: NavRole = isAdmin ? "admin" : isAuthenticated ? "user" : "guest";
   const research = researchMode();
 
   useEffect(() => {
     if (research) {
-      setMenuOpenKeys(visibleResearchNav().map((group) => group.key));
+      setMenuOpenKeys(researchMenu().map((group) => group.key));
       return;
     }
     setMenuOpenKeys(isDeveloperPath(location.pathname) ? ["developer"] : []);
@@ -67,7 +69,7 @@ const RoleLayout = () => {
   const menuItems = useMemo((): MenuProps["items"] => {
     // Chế độ nghiên cứu: một menu chung cho mọi vai trò.
     if (research) {
-      return visibleResearchNav().map((group) => ({
+      return researchMenu().map((group) => ({
         key: group.key,
         label: group.label,
         icon: group.key === "research-pipeline" ? <PartitionOutlined /> : <ExperimentOutlined />,
@@ -118,11 +120,24 @@ const RoleLayout = () => {
     if (devRoute) navigate(devRoute.path);
   };
 
-  const pageTitle = developerItem
-    ? t(developerItem.breadcrumbKey, { defaultValue: developerItem.breadcrumbDefault })
-    : location.pathname === "/"
-      ? t("docReader.pageTitle", { defaultValue: "Phòng đọc tư liệu gia phả" })
-      : t(getPageTitleKey(location.pathname), { defaultValue: t("common.appName") });
+  // Chế độ nghiên cứu: tiêu đề = tên web (bấm về trang chủ) › tên trang, thay cho dòng breadcrumb "Trang chủ".
+  const researchPageLabel = researchMenu()
+    .flatMap((g) => g.children)
+    .find((c) => location.pathname === c.key || location.pathname.startsWith(`${c.key}/`))?.label;
+  const pageTitle = research ? (
+    <>
+      <Link to={RESEARCH_START} style={{ color: "inherit" }}>
+        {t("common.appName")}
+      </Link>
+      {researchPageLabel && <span style={{ fontWeight: 400, opacity: 0.75 }}> › {researchPageLabel}</span>}
+    </>
+  ) : developerItem ? (
+    t(developerItem.breadcrumbKey, { defaultValue: developerItem.breadcrumbDefault })
+  ) : location.pathname === "/" ? (
+    t("docReader.pageTitle", { defaultValue: "Phòng đọc tư liệu gia phả" })
+  ) : (
+    t(getPageTitleKey(location.pathname), { defaultValue: t("common.appName") })
+  );
 
   const breadcrumbItems = useMemo(
     () =>
@@ -152,80 +167,96 @@ const RoleLayout = () => {
       subtitle: t("admin.panelSubtitle", { defaultValue: "Quản trị hệ thống" }),
     },
   }[role];
+  // Chế độ nghiên cứu: sidebar chỉ ghi tên web, bấm vào là về trang chủ (không ghi vai trò, không "Public").
+  const researchPanel = {
+    title: (
+      <Link to={RESEARCH_START} style={{ color: "inherit" }}>
+        {t("common.appName")}
+      </Link>
+    ),
+  };
 
-  // Chế độ nghiên cứu: nút về trang chủ; khách thấy nút đăng nhập (không mời đăng ký), ai đã đăng nhập thấy đăng xuất.
+  // Khách thấy nút đăng nhập (không mời đăng ký), ai đã đăng nhập thấy đăng xuất. Về trang chủ: bấm tên web.
+  // Đặt ngay dưới tên web, kèm nhãn chế độ: khách chỉ xem, đăng nhập rồi mới chốt / sửa.
   const researchAccountSlot = (
     <>
-      <Button block icon={<HomeOutlined />} onClick={() => navigate(RESEARCH_START)}>
-        {t("common.backHome", { defaultValue: "Trang chủ" })}
-      </Button>
       {isAuthenticated ? (
-        <Button block icon={<LogoutOutlined />} danger onClick={logout}>
+        <Button block shape="round" icon={<LogoutOutlined />} danger onClick={logout}>
           {t("auth.logout", { defaultValue: "Đăng xuất" })}
         </Button>
       ) : (
-        <Button block type="primary" icon={<LoginOutlined />}
-          onClick={() => navigate("/login", { state: { from: location.pathname + location.search } })}>
+        <Button
+          block
+          shape="round"
+          type="primary"
+          icon={<LoginOutlined />}
+          onClick={() => navigate("/login", { state: { from: location.pathname + location.search } })}
+        >
           {t("auth.loginBtn", { defaultValue: "Đăng nhập" })}
         </Button>
       )}
+      <Tag variant="filled" className="!m-0 !rounded-full !px-3 !py-0.5">
+        Chế độ: {isAuthenticated ? "Đối soát" : "Chỉ xem"}
+      </Tag>
     </>
   );
 
-  const accountSlot = research ? (
-    researchAccountSlot
-  ) : role === "guest" ? (
-      <>
-        <Button block type="primary" icon={<LoginOutlined />} onClick={() => navigate("/login")}>
-          {t("auth.loginBtn", { defaultValue: "Đăng nhập" })}
-        </Button>
-        <Button block icon={<UserAddOutlined />} onClick={() => navigate("/register")}>
-          {t("auth.registerBtn", { defaultValue: "Đăng ký" })}
-        </Button>
-      </>
-    ) : (
-      <>
-        {role === "admin" && (
-          <>
-            <Card size="small" className="!bg-primary !text-primary-foreground !border-none">
-              <Typography.Text className="!text-primary-foreground text-xs block mb-2">
-                {t("guide.needHelp", { defaultValue: "Cần hỗ trợ?" })}
-              </Typography.Text>
-              <Button block size="small" onClick={() => navigate(CORE_NAV_PATHS.admin.guide)}>
-                {t("guide.openGuide", { defaultValue: "Hướng dẫn" })}
-              </Button>
-            </Card>
-            <Button block icon={<HomeOutlined />} onClick={() => navigate(roleHomePath(role))}>
-              {t("common.backHome", { defaultValue: "Trang chủ" })}
+  const accountSlot = research ? null : role === "guest" ? (
+    <>
+      <Button block type="primary" icon={<LoginOutlined />} onClick={() => navigate("/login")}>
+        {t("auth.loginBtn", { defaultValue: "Đăng nhập" })}
+      </Button>
+      <Button block icon={<UserAddOutlined />} onClick={() => navigate("/register")}>
+        {t("auth.registerBtn", { defaultValue: "Đăng ký" })}
+      </Button>
+    </>
+  ) : (
+    <>
+      {role === "admin" && (
+        <>
+          <Card size="small" className="!bg-primary !text-primary-foreground !border-none">
+            <Typography.Text className="!text-primary-foreground text-xs block mb-2">
+              {t("guide.needHelp", { defaultValue: "Cần hỗ trợ?" })}
+            </Typography.Text>
+            <Button block size="small" onClick={() => navigate(CORE_NAV_PATHS.admin.guide)}>
+              {t("guide.openGuide", { defaultValue: "Hướng dẫn" })}
             </Button>
-          </>
-        )}
-        <Button block icon={<LogoutOutlined />} danger onClick={logout}>
-          {t("auth.logout", { defaultValue: "Đăng xuất" })}
-        </Button>
-      </>
-    );
+          </Card>
+          <Button block icon={<HomeOutlined />} onClick={() => navigate(roleHomePath(role))}>
+            {t("common.backHome", { defaultValue: "Trang chủ" })}
+          </Button>
+        </>
+      )}
+      <Button block icon={<LogoutOutlined />} danger onClick={logout}>
+        {t("auth.logout", { defaultValue: "Đăng xuất" })}
+      </Button>
+    </>
+  );
 
   return (
-    <AppShell
-      panelTitle={panel.title}
-      panelSubtitle={panel.subtitle}
-      menuItems={menuItems}
-      selectedKeys={[research ? location.pathname : resolveMenuKey(location.pathname)]}
-      openKeys={menuOpenKeys}
-      onOpenChange={setMenuOpenKeys}
-      onMenuClick={handleMenuClick}
-      accountSlot={accountSlot}
-      headerExtra={
-        role === "admin" ? (
-          <Typography.Text type="secondary">
-            {user?.full_name} · {user?.role}
-          </Typography.Text>
-        ) : undefined
-      }
-      breadcrumbItems={breadcrumbItems}
-      pageTitle={pageTitle}
-    />
+    <SidebarSlotContext.Provider value={setSlot}>
+      <AppShell
+        panelTitle={research ? researchPanel.title : panel.title}
+        panelSubtitle={research ? slot?.subtitle : panel.subtitle}
+        menuItems={menuItems}
+        selectedKeys={[research ? location.pathname : resolveMenuKey(location.pathname)]}
+        openKeys={menuOpenKeys}
+        onOpenChange={setMenuOpenKeys}
+        onMenuClick={handleMenuClick}
+        accountSlot={accountSlot}
+        headerExtra={
+          role === "admin" ? (
+            <Typography.Text type="secondary">
+              {user?.full_name} · {user?.role}
+            </Typography.Text>
+          ) : undefined
+        }
+        breadcrumbItems={research ? [] : breadcrumbItems}
+        sidebarTop={research ? researchAccountSlot : undefined}
+        sidebarExtra={research ? slot?.extra : undefined}
+        pageTitle={pageTitle}
+      />
+    </SidebarSlotContext.Provider>
   );
 };
 
