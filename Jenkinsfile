@@ -21,6 +21,8 @@ pipeline {
         // Dữ liệu soát nhãn LLM trên host VPS (không nằm trong git, đưa lên bằng rsync — xem
         // research/llm_extraction/README.md). Mount vào backend ở /app/llm_data.
         LLM_DATA_DIR = '/home/ubuntu/family-tree-llm-data'
+        // Kho OCR Hán Nôm cho trang Đối soát OCR (rsync data/track*/*.json từ repo hannom-bilingual-dataset).
+        OCR_DATA_DIR = '/home/ubuntu/family-tree-ocr-data'
     }
     triggers {
         // Tu build khi co commit moi tren master. Webhook GitHub -> Jenkins co

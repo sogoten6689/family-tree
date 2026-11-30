@@ -46,9 +46,13 @@ services:
       # 03_derived/llm_sft, 03_derived/gia_pha/<cây>/pha_he.txt. Nhãn soát ghi vào đây (<tên>.reviews.json).
       # VPS đặt LLM_DATA_DIR trong Jenkinsfile; local mặc định là repo dữ liệu ./data.
       - ${LLM_DATA_DIR:-./data}:/app/llm_data
+      # Kho OCR Hán Nôm (/nghien-cuu/doi-soat-ocr, chỉ đọc): data/track*/*.json của repo hannom-bilingual-dataset.
+      # VPS đặt OCR_DATA_DIR trong Jenkinsfile; local mặc định là repo dữ liệu nằm cạnh repo family-tree.
+      - ${OCR_DATA_DIR:-../hannom-bilingual-dataset/data}:/app/ocr_data:ro
     environment:
       RESEARCH_MODE: ${RESEARCH_MODE:-1}
       LLM_DATA_ROOT: /app/llm_data
+      HANNOM_DATASET_DIR: /app/ocr_data
       NER_MODEL_DIR_VI: ${NER_MODEL_DIR_VI:-/app/models/ner_vi}
       NER_THREADS: ${NER_THREADS:-4}
       MYSQL_HOST: mysql
