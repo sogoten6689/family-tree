@@ -5,7 +5,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@/i18n";
 import { ResearchGate } from "@/components/ResearchGate";
 import { roleHomePath } from "@/config/coreNav";
-import { RESEARCH_ENABLED, RESEARCH_HOME, RESEARCH_NAV, RESEARCH_START, isResearchPath, researchMode, visibleResearchNav } from "@/config/researchMode";
+import {
+  DOI_SOAT_OCR,
+  RESEARCH_ENABLED,
+  RESEARCH_HOME,
+  RESEARCH_NAV,
+  RESEARCH_START,
+  isResearchPath,
+  researchLanding,
+  researchMenu,
+  researchMode,
+  visibleResearchNav,
+} from "@/config/researchMode";
 
 type FakeAuth = { user: null; isAuthenticated: boolean; isAdmin: boolean; isLoading: boolean; logout: () => void };
 let auth: FakeAuth = { user: null, isAuthenticated: false, isAdmin: false, isLoading: false, logout: () => {} };
@@ -46,9 +57,12 @@ describe("chế độ nghiên cứu", { timeout: 15000 }, () => {
     },
   );
 
-  it("hiện tại web trống: chưa bật tính năng nào", () => {
-    expect(RESEARCH_ENABLED).toEqual([]);
-    expect(visibleResearchNav()).toEqual([]);
+  it("hiện tại chỉ bật Đối soát OCR: menu chung rỗng, trang chủ chuyển vào nó", () => {
+    expect(RESEARCH_ENABLED).toEqual([DOI_SOAT_OCR]);
+    expect(researchMenu()).toEqual([]);
+    expect(researchLanding()).toBe(DOI_SOAT_OCR);
+    expect(isResearchPath(`${DOI_SOAT_OCR}?bo=x`.split("?")[0])).toBe(true);
+    expect(researchLanding([])).toBeNull();
   });
 
   it.each(["/login", "/nghien-cuu", "/nghien-cuu/"])("luôn giữ %s", (path) => {
@@ -72,7 +86,7 @@ describe("chế độ nghiên cứu", { timeout: 15000 }, () => {
     expect([roleHomePath("guest"), roleHomePath("user"), roleHomePath("admin")]).toEqual(Array(3).fill(RESEARCH_START));
   });
 
-  it.each([false, true])("web trống: menu rỗng, còn nút Trang chủ và đăng nhập/đăng xuất (đã đăng nhập: %s)", (loggedIn) => {
+  it.each([false, true])("web trống: menu rỗng, tên web dẫn về trang chủ, còn đăng nhập/đăng xuất (đã đăng nhập: %s)", (loggedIn) => {
     vi.stubEnv("VITE_RESEARCH_MODE", "1");
     auth = { ...auth, isAuthenticated: loggedIn, isAdmin: loggedIn };
     render(
@@ -86,7 +100,11 @@ describe("chế độ nghiên cứu", { timeout: 15000 }, () => {
     );
     const labels = Array.from(document.querySelectorAll(".ant-menu-item, .ant-menu-submenu-title")).map((e) => e.textContent);
     expect(labels).toEqual([]);
-    expect(screen.getByText("Trang chủ", { selector: "button span" })).toBeInTheDocument();
+    expect(screen.queryByText("Trang chủ")).toBeNull();
+    expect(screen.queryByText("Public")).toBeNull();
+    const home = screen.getAllByRole("link", { name: "HCMUS Gia Phả" });
+    expect(home.length).toBeGreaterThanOrEqual(2); // sidebar + tiêu đề header
+    home.forEach((a) => expect(a).toHaveAttribute("href", RESEARCH_START));
     expect(screen.queryByText("Đăng nhập") !== null).toBe(!loggedIn);
     expect(screen.queryByText("Đăng ký")).toBeNull();
     expect(screen.queryByText("Đăng xuất") !== null).toBe(loggedIn);

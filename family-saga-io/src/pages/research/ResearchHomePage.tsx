@@ -1,19 +1,21 @@
 import { ApartmentOutlined, LoginOutlined } from "@ant-design/icons";
 import { Alert, Button, Card, Col, Row, Space, Tag, Typography } from "antd";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 
-import { PUBLIC_TREES, RESEARCH_ENABLED, visibleResearchNav } from "@/config/researchMode";
+import { PUBLIC_TREES, RESEARCH_ENABLED, researchLanding, visibleResearchNav } from "@/config/researchMode";
 import { useAuth } from "@/contexts/AuthContext";
 
 /**
  * Trang chủ chế độ nghiên cứu: một thẻ cho mỗi tính năng đang bật (RESEARCH_ENABLED).
- * Chưa bật tính năng nào thì trang để trống hoàn toàn.
+ * Có trang làm việc chính (`menu: false`) thì chuyển thẳng vào đó; chưa bật tính năng nào thì trang để trống.
  */
 export default function ResearchHomePage({ enabled = RESEARCH_ENABLED }: { enabled?: readonly string[] }) {
   const { isAuthenticated, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const landing = researchLanding(enabled);
   const groups = visibleResearchNav(enabled);
   const showTrees = enabled.includes(PUBLIC_TREES);
+  if (landing) return <Navigate to={landing} replace />;
   if (!groups.length && !showTrees) return null;
 
   return (
