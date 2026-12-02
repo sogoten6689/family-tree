@@ -27,6 +27,7 @@ from fastapi import APIRouter, HTTPException, status
 router = APIRouter(prefix="/api/public/ocr-soat", tags=["Đối soát OCR"])
 
 DOC_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$")
+PAGE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 NGHI_NGO = {"line_confirmed_majority", "line_majority_override"}
 NGUY_HIEM = {"line_no_majority"}
 
@@ -145,6 +146,106 @@ def list_books() -> dict:
     if root is None:
         return {"co_du_lieu": False, "bo": []}
     return {"co_du_lieu": True, "bo": [_without_pages(b) for b in books(root)]}
+
+
+def _line_texts(text: object, n: int) -> list[str] | None:
+    """Tách văn bản theo dòng; chỉ dùng khi số dòng khớp bản vote, lệch thì trả None (hiện cả trang)."""
+    lines = _lines(text)
+    return lines if len(lines) == n else None
+
+
+def _line_translations(pairs: list, voted: list[str]) -> list[str | None] | None:
+    """Dịch nghĩa từng dòng từ `pairs`: khớp chữ Hán đúng dòng, hoặc theo thứ tự khi số cặp = số dòng."""
+    pairs = [x for x in pairs or [] if isinstance(x, dict)]
+    if not pairs:
+        return None
+    by_han = {str(x.get("han") or ""): x.get("viet") for x in pairs}
+    out = [by_han.get(h) for h in voted]
+    if any(v is not None for v in out):
+        return out
+    return [x.get("viet") for x in pairs] if len(pairs) == len(voted) else None
+
+
+def page_detail(book: dict, page: dict) -> dict | None:
+    """Chi tiết một trang: từng dòng với chữ vote, chữ từng engine, trạng thái, vị trí chữ lệch, phiên âm, dịch."""
+    ocr = page.get("l1_ocr")
+    if not isinstance(ocr, dict) or not ocr.get("voted_text"):
+        return None
+    doi_chieu, nguon = _sources(ocr)
+    engines = sorted((ocr.get("engines") or {}).keys()) if doi_chieu else []
+    voted = _lines(ocr["voted_text"])
+    n = len(voted)
+    spans: dict[int, dict] = {}
+    for span in ocr.get("uncertain_spans") or []:
+        i = span.get("line")
+        if isinstance(i, int) and 0 <= i < n and (i not in spans or _status_of(span.get("method")) == "nguy_hiem"):
+            spans[i] = span
+    phien_am = _line_texts(page.get("l2_phien_am"), n)
+    dich = _line_translations(page.get("pairs"), voted)
+    dong = []
+    for i, han in enumerate(voted):
+        span = spans.get(i)
+        if not doi_chieu:
+            trang_thai = "mot_nguon"
+        elif span:
+            trang_thai = _status_of(span.get("method"))
+        else:
+            trang_thai = "chac_chan"
+        khac = {d.get("engine"): d.get("text") for d in (span or {}).get("disagreeing") or [] if isinstance(d, dict)}
+        vi_tri = sorted({
+            u["backbone_pos"] for u in ((span or {}).get("positional") or {}).get("uncertain_positions") or []
+            if isinstance(u, dict) and isinstance(u.get("backbone_pos"), int)
+        })
+        dong.append({
+            "so": i + 1,
+            "han": han,
+            "trang_thai": trang_thai,
+            "n_agree": (span or {}).get("n_agree"),
+            "n_total": (span or {}).get("n_total"),
+            # engine không nằm trong danh sách bất đồng = đọc giống bản vote
+            "engines": {e: (khac[e] if e in khac else han) for e in engines},
+            "vi_tri_lech": vi_tri,
+            "phien_am": phien_am[i] if phien_am else None,
+            "dich": dich[i] if dich else None,
+        })
+    return {
+        "doc_id": book["doc_id"],
+        "ten": book["ten"],
+        "page_id": str(page.get("page_id")),
+        "doi_chieu": doi_chieu,
+        "nguon": nguon,
+        "engines": engines,
+        "vote_method": ocr.get("vote_method"),
+        "anh": page.get("l0_image"),
+        "ghi_chu": page.get("ghi_chu_trang"),
+        # cả trang, khi không chia được theo dòng
+        "phien_am": None if phien_am else page.get("l2_phien_am"),
+        "dich_nghia": page.get("l3_dich_nghia"),
+        "dong": dong,
+    }
+
+
+def _find_file(root: Path, doc_id: str) -> Path | None:
+    if not DOC_ID_RE.match(doc_id):
+        return None
+    return next((f for f in _files(root) if f.stem == doc_id), None)
+
+
+@router.get("/{doc_id}/{page_id}")
+def get_page(doc_id: str, page_id: str) -> dict:
+    """Chi tiết một trang để đối soát theo dòng."""
+    root = data_dir()
+    f = _find_file(root, doc_id) if root else None
+    book = load_book(f) if f else None
+    if not book or not PAGE_ID_RE.match(page_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Không tìm thấy trang.")
+    d = json.loads(f.read_text(encoding="utf-8"))
+    for page in d.get("pages") or []:
+        if isinstance(page, dict) and str(page.get("page_id")) == page_id:
+            detail = page_detail(book, page)
+            if detail:
+                return detail
+    raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Không tìm thấy trang.")
 
 
 @router.get("/{doc_id}")

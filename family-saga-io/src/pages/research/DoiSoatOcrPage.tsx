@@ -6,12 +6,13 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { useSidebarSlot } from "@/layouts/sidebarSlot";
+import OcrLineTable from "./OcrLineTable";
 import { engineLabel, getOcrBook, getOcrBooks, type OcrBook, type OcrPageSummary } from "@/lib/ocrSoatApi";
 
 /** Mục trong menu riêng của trang (cuộn tới phần tương ứng); mục chưa làm thì mờ. */
 const SECTIONS: { id: string; label: string; ready: boolean }[] = [
   { id: "tong-quan", label: "Tổng quan", ready: true },
-  { id: "doi-soat", label: "Đối soát dòng", ready: false },
+  { id: "doi-soat", label: "Đối soát dòng", ready: true },
   { id: "train-val-test", label: "Train / Val / Test", ready: false },
 ];
 
@@ -20,7 +21,7 @@ const pageName = (docId: string, pageId: string) => `${docId}_p${pageId}`;
 
 /**
  * Đối soát OCR Hán Nôm theo dòng (dữ liệu thật từ kho hannom-bilingual-dataset).
- * URL: ?bo=<doc_id>&trang=<page_id>. Việc 1: tổng quan bộ + danh sách trang (chỉ đọc).
+ * URL: ?bo=<doc_id>&trang=<page_id>. Tổng quan bộ, danh sách trang, bảng đối soát từng dòng của trang đang chọn (chỉ đọc).
  * Chốt dòng chưa lưu được nên mọi số "đã chốt" là 0.
  */
 export default function DoiSoatOcrPage() {
@@ -40,6 +41,10 @@ export default function DoiSoatOcrPage() {
   };
 
   const b = book.data;
+  const pickPage = (p: string) => {
+    setParam({ trang: p });
+    document.getElementById("doi-soat")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
   useSidebarSlot(
     {
       subtitle: b ? (
@@ -47,7 +52,7 @@ export default function DoiSoatOcrPage() {
           {[b.ten, b.doc_id].filter(Boolean).join(" · ")}
         </span>
       ) : undefined,
-      extra: b ? <SidebarPages book={b} current={trang} onPick={(p) => setParam({ trang: p })} /> : null,
+      extra: b ? <SidebarPages book={b} current={trang} onPick={pickPage} /> : null,
     },
     [b, trang],
   );
@@ -82,6 +87,10 @@ export default function DoiSoatOcrPage() {
           <Overview book={b} books={list.data?.bo.map((x) => ({ value: x.doc_id, label: `${x.doc_id} — ${x.ten ?? ""}` })) ?? []}
             onPickBook={(id) => setParam({ bo: id, trang: null })} />
         )}
+      </section>
+
+      <section id="doi-soat">
+        {b && trang && <OcrLineTable docId={b.doc_id} pageId={trang} pageIds={b.trang.map((x) => x.page_id)} onPick={pickPage} />}
       </section>
 
       {SECTIONS.filter((s) => !s.ready).map((s) => (

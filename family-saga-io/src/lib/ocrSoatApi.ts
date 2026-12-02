@@ -45,6 +45,39 @@ export interface OcrBook extends OcrBookSummary {
   trang: OcrPageSummary[];
 }
 
+/** Trạng thái một dòng: các engine khớp / đa số đồng ý / không có đa số / chỉ một nguồn (chưa so được). */
+export type OcrLineStatus = "chac_chan" | "nghi_ngo" | "nguy_hiem" | "mot_nguon";
+
+export interface OcrLine {
+  so: number;
+  han: string;
+  trang_thai: OcrLineStatus;
+  n_agree: number | null;
+  n_total: number | null;
+  /** Chữ từng engine đọc được ở dòng này (engine không bất đồng = giống bản vote). */
+  engines: Record<string, string>;
+  /** Vị trí chữ (0-based) trong bản vote mà các engine không thống nhất. */
+  vi_tri_lech: number[];
+  phien_am: string | null;
+  dich: string | null;
+}
+
+export interface OcrPage {
+  doc_id: string;
+  ten: string | null;
+  page_id: string;
+  doi_chieu: boolean;
+  nguon: string[];
+  engines: string[];
+  vote_method: string | null;
+  anh: string | null;
+  ghi_chu: string | null;
+  /** Phiên âm cả trang — chỉ có khi không chia được theo dòng. */
+  phien_am: string | null;
+  dich_nghia: string | null;
+  dong: OcrLine[];
+}
+
 const BASE = "/api/public/ocr-soat";
 
 export const getOcrBooks = () => apiRequest<OcrBookList>(BASE);
@@ -62,3 +95,6 @@ export const ENGINE_LABEL: Record<string, string> = {
 };
 
 export const engineLabel = (e: string) => ENGINE_LABEL[e] ?? e;
+
+export const getOcrPage = (docId: string, pageId: string) =>
+  apiRequest<OcrPage>(`${BASE}/${encodeURIComponent(docId)}/${encodeURIComponent(pageId)}`);

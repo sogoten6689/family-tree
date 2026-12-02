@@ -101,3 +101,32 @@ def test_public_and_allowed_in_research_mode(kho, client, monkeypatch):
 def test_status_of_unknown_method_still_needs_review():
     assert ocr_soat._status_of("la") == "nghi_ngo"
     assert ocr_soat._status_of("line_no_majority") == "nguy_hiem"
+
+
+def test_page_detail_lines(kho, client):
+    # thêm chữ lệch của engine vào trang 001 của bộ a
+    d = json.loads((kho / "track1_hannom_only" / "bo-a.json").read_text(encoding="utf-8"))
+    ocr = d["pages"][0]["l1_ocr"]
+    ocr["uncertain_spans"][0]["disagreeing"] = [{"engine": "paddle_v6", "text": "氏", "similarity": 0.0}]
+    ocr["uncertain_spans"][0]["positional"] = {"uncertain_positions": [{"backbone_pos": 0}]}
+    d["pages"][0]["l2_phien_am"] = "an\ndân\nkỷ\ntổ"
+    d["pages"][0]["pairs"] = [{"han": "安", "viet": "yên"}, {"han": "祖", "viet": "tổ tiên"}]
+    (kho / "track1_hannom_only" / "bo-a.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+
+    r = client.get("/api/public/ocr-soat/bo-a/001")
+    assert r.status_code == 200
+    p = r.json()
+    assert (p["doi_chieu"], p["engines"], p["phien_am"]) == (True, ["deepseek", "gemini", "paddle_v6"], None)
+    assert [x["trang_thai"] for x in p["dong"]] == ["chac_chan", "nghi_ngo", "nguy_hiem", "chac_chan"]
+    d1 = p["dong"][1]
+    assert d1["engines"] == {"deepseek": "民", "gemini": "民", "paddle_v6": "氏"}
+    assert (d1["vi_tri_lech"], d1["phien_am"]) == ([0], "dân")
+    assert [x["dich"] for x in p["dong"]] == ["yên", None, None, "tổ tiên"]
+
+
+def test_page_detail_single_source_and_404(kho, client):
+    p = client.get("/api/public/ocr-soat/bo-a/004").json()
+    assert p["doi_chieu"] is False and p["engines"] == []
+    assert {x["trang_thai"] for x in p["dong"]} == {"mot_nguon"}
+    for url in ("bo-a/003", "bo-a/999", "khong-co/001", "bo-a/..%2Fx"):
+        assert client.get(f"/api/public/ocr-soat/{url}").status_code == 404

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +24,7 @@ if (typeof globalThis.ResizeObserver === "undefined") {
 const auth = vi.hoisted(() => ({ isAuthenticated: false }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => auth }));
 
-const api = vi.hoisted(() => ({ getOcrBooks: vi.fn(), getOcrBook: vi.fn() }));
+const api = vi.hoisted(() => ({ getOcrBooks: vi.fn(), getOcrBook: vi.fn(), getOcrPage: vi.fn() }));
 vi.mock("@/lib/ocrSoatApi", async (orig) => ({ ...(await orig<typeof import("@/lib/ocrSoatApi")>()), ...api }));
 
 import DoiSoatOcrPage from "./DoiSoatOcrPage";
@@ -78,6 +78,11 @@ describe("DoiSoatOcrPage", () => {
     auth.isAuthenticated = false;
     api.getOcrBooks.mockReset().mockResolvedValue(LIST);
     api.getOcrBook.mockReset().mockResolvedValue(BOOK);
+    api.getOcrPage.mockReset().mockResolvedValue({
+      doc_id: "tq-1", ten: null, page_id: "001", doi_chieu: true, nguon: ["deepseek"], engines: ["deepseek"], vote_method: null,
+      anh: null, ghi_chu: null, phien_am: null, dich_nghia: null,
+      dong: [{ so: 1, han: "安", trang_thai: "chac_chan", n_agree: null, n_total: null, engines: { deepseek: "安" }, vi_tri_lech: [], phien_am: "an", dich: "yên" }],
+    });
   });
 
   it("mặc định mở bộ đầu tiên, hiện số liệu tổng quan", async () => {
@@ -108,11 +113,12 @@ describe("DoiSoatOcrPage", () => {
     expect(screen.getByText("tq-1_p001")).toBeInTheDocument();
     expect(screen.getByText("3 lệch")).toBeInTheDocument();
     expect(screen.getByText("12 dòng · DeepSeek, Paddle")).toBeInTheDocument();
-    expect(screen.getByText("1 nguồn")).toBeInTheDocument(); // trang một nguồn không ghi là khớp
+    expect(within(sidebar).getByText("1 nguồn")).toBeInTheDocument(); // trang một nguồn không ghi là khớp
     expect(screen.getByText("8 dòng · Gemini (web) · chưa đối chiếu")).toBeInTheDocument();
     expect(sidebar.querySelector('[aria-current="page"]')?.textContent).toContain("tq-1_p001");
     fireEvent.click(screen.getByText("tq-1_p002"));
     expect(screen.getByTestId("url").textContent).toContain("trang=002");
+    expect(api.getOcrPage).toHaveBeenLastCalledWith("tq-1", "002");
   });
 
   it("bộ chỉ một nguồn thì nói rõ chưa đối chiếu được", async () => {
