@@ -1,0 +1,50 @@
+# Chấm chéo cặp câu Hán–Việt của sinh viên (Claude × Gemini)
+
+Mục tiêu: từ bài nộp của sinh viên trên `/nghien-cuu/doi-chieu`, dựng bộ song ngữ Hán–Việt sạch, có
+bằng chứng chất lượng: mỗi cặp được hai giám khảo máy chấm **độc lập** đối chiếu với ảnh trang gốc,
+bất đồng được phân xử qua vòng 2. Không có người chấm: bộ này là "hai máy thống nhất", **không phải gold**.
+
+## Quy trình cho một cuốn
+
+Dữ liệu ở repo `data/` (git riêng). Ảnh gốc không commit (lấy lại từ máy chủ khi cần).
+
+```bash
+R=research/song_ngu_cham_cheo
+D=data/01_interim/cham_cheo_sv/<sv>/<cuon>
+RAW=data/00_raw/song_ngu_sv/<sv>/<cuon>
+
+# 0. Lấy bài nộp + OCR theo trang + ảnh từ máy chủ
+ssh vps-caohoc "docker exec family-tree-backend tar -C /app/data/doi_chieu/<sv>/<cuon> -cf - <cuon>_parallel.tsv cap_cau.csv anh" | tar -C $RAW -xf -
+# 1. Gắn mỗi cặp với trang ảnh (dò bigram câu Hán với OCR từng trang, thứ tự trang không giảm)
+python3 $R/gan_trang.py $RAW $D/gan_trang.jsonl
+# 2. Đề chấm theo lô 3 trang (cùng một bảng tiêu chí cho cả hai giám khảo)
+python3 $R/tao_de.py $D/gan_trang.jsonl $RAW/anh $D/de 3
+# 3a. Gemini chấm (TOOL_Gemini_API, chế độ Neon, chat mới mỗi lô)
+python3 $R/cham_gemini.py $D/de $D/gemini.jsonl          # lần đầu thêm --dang-nhap-tay
+# 3b. Claude chấm cùng đề, độc lập (không xem gemini.jsonl) → $D/claude.jsonl
+# 4. Đối chiếu → hạng A/B/C, kappa
+python3 $R/doi_chieu.py $D
+# 5. Vòng 2 cho dòng bất đồng: mỗi bên thấy lập luận của bên kia, đưa bản cuối
+python3 $R/vong2.py de $D $RAW/anh && python3 $R/cham_gemini.py $D/vong2_de $D/vong2_gemini.jsonl
+#    Claude viết $D/vong2_claude.jsonl; dòng còn khác chữ → Gemini xác nhận bản của Claude
+python3 $R/vong2.py xn $D $RAW/anh && python3 $R/cham_gemini.py $D/xn_de $D/xn_gemini.jsonl
+python3 $R/vong2.py gop $D && python3 $R/doi_chieu.py $D
+# 6. Gom mọi cuốn → bộ dữ liệu
+python3 $R/xuat_bo_du_lieu.py data/01_interim/cham_cheo_sv data/03_derived/song_ngu_sv_v1
+```
+
+## Hạng
+
+| Hạng | Điều kiện | Dùng huấn luyện |
+|---|---|---|
+| A | Hai bên cùng chấm đúng cả hai vế | Có, giữ nguyên bài sinh viên |
+| B | Có lỗi; hai bên cùng một bản sửa (vòng 1, hoặc vòng 2 trùng chữ, hoặc Gemini xác nhận bản của Claude) | Có, dùng bản sửa |
+| C | Vẫn bất đồng, hoặc cặp không trọn ý | Không; giữ để người xem |
+
+## Giới hạn đã biết
+
+- Ảnh trên máy chủ chỉ 700 px; chữ chú nhỏ và chữ thảo hay bị đọc khác nhau → ghi `tin_cay`.
+- Cả hai giám khảo đều là máy: lỗi chung của cả hai (cùng bỏ sót) không bị phát hiện. Kappa chỉ đo mức
+  đồng thuận, không đo độ đúng.
+- Vòng 2 không còn độc lập (mỗi bên thấy lập luận bên kia) — đúng thiết kế, nhưng ghi rõ `cach` trong vong2.jsonl.
+- Gemini web: hạn mức theo tài khoản; giao diện đổi thì `TOOL_Gemini_API` có thể vỡ (xem `loi/*.png`).
