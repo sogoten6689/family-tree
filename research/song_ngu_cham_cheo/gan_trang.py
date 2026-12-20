@@ -2,7 +2,8 @@
 
 TSV không ghi số trang. `cap_cau.csv` (OCR máy, theo trang/dòng) thì có. Ta so bigram chữ Hán của
 từng câu với chữ OCR của từng trang, rồi chọn dãy trang không giảm (văn bản đi theo thứ tự trang)
-có tổng điểm lớn nhất. Câu vắt qua hai trang được ghi cả trang kế nếu trang đó cũng khớp đáng kể.
+có tổng điểm lớn nhất; câu khớp rõ một trang (≥ NGUONG_RO) thì lấy thẳng trang đó, vì có bài không
+theo thứ tự trang. Câu vắt qua hai trang được ghi cả trang kế nếu trang đó cũng khớp đáng kể.
 
 Đầu ra (JSONL, mỗi dòng một cặp):
   {"dong": 1, "han": ..., "viet": ..., "trang": ["003"], "diem": 0.82, "chac": true}
@@ -19,7 +20,8 @@ import sys
 from pathlib import Path
 
 NGUONG_CHAC = 0.35  # tỷ lệ bigram của câu tìm thấy trong trang
-NGUONG_VAT = 0.25   # trang kế cũng khớp ít nhất chừng này thì coi là câu vắt trang
+NGUONG_VAT = 0.25
+NGUONG_RO = 0.6     # khớp từ mức này trở lên thì tin điểm của riêng câu hơn thứ tự trang   # trang kế cũng khớp ít nhất chừng này thì coi là câu vắt trang
 HAN_RE = re.compile(r"[\u3400-\u9fff\U00020000-\U0003134f\uf900-\ufaff]")
 
 
@@ -71,6 +73,12 @@ def gan(caps: list[dict], trang: list[tuple[str, set[str]]]) -> list[dict]:
     for i in range(n - 1, -1, -1):
         chon[i] = p
         p = back[i][p]
+    # Bài không theo thứ tự trang (vd nom-207: dòng 18 ở trang 085, dòng 401 ở trang 013): câu khớp rõ
+    # một trang thì lấy trang đó; thứ tự trang (DP) chỉ dùng cho câu khớp yếu. Hoà điểm → trang gần trang DP.
+    for i in range(n):
+        tot = max(diem[i])
+        if tot >= NGUONG_RO and diem[i][chon[i]] < tot:
+            chon[i] = min((q for q in range(m) if diem[i][q] == tot), key=lambda q: abs(q - chon[i]))
     out = []
     for i, c in enumerate(caps):
         p = chon[i]

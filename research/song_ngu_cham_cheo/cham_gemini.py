@@ -155,8 +155,12 @@ def main() -> None:
     if not can:
         return
     tool = tao_tool(ra.parent, a.dang_nhap_tay, a.timeout)
+    hong_lien = 0
     try:
         for so in can:
+            if hong_lien >= 3:  # thường do hết hạn mức Neon hoặc Gemini đổi giao diện: dừng, đừng đốt lượt
+                print("DỪNG: 3 lô liên tiếp hỏng — xem loi/*.png", flush=True)
+                sys.exit(2)
             meta = json.loads((de_dir / f"lo_{so}.json").read_text(encoding="utf-8"))
             de = (de_dir / f"lo_{so}.txt").read_text(encoding="utf-8")
             for lan in range(1, a.thu_lai + 2):
@@ -167,16 +171,18 @@ def main() -> None:
                         for x in kq:
                             f.write(json.dumps({**x, "giam_khao": GIAM_KHAO, "che_do": mode, "lo": so},
                                                ensure_ascii=False) + "\n")
-                    print(f"lô {so}: {len(kq)} dòng, chế độ {mode}, {time.time() - t0:.0f}s")
+                    print(f"lô {so}: {len(kq)} dòng, chế độ {mode}, {time.time() - t0:.0f}s", flush=True)
+                    hong_lien = 0
                     break
                 anh_loi = loi_dir / f"lo_{so}_lan{lan}.png"
                 try:
                     tool.driver.get_screenshot_as_file(str(anh_loi))
                 except Exception:  # noqa: BLE001 — chụp chỉ để chẩn đoán
                     pass
-                print(f"lô {so} lần {lan}: {loi} (ảnh: {anh_loi.name})")
+                print(f"lô {so} lần {lan}: {loi} (ảnh: {anh_loi.name})", flush=True)
             else:
-                print(f"lô {so}: BỎ sau {a.thu_lai + 1} lần")
+                print(f"lô {so}: BỎ sau {a.thu_lai + 1} lần", flush=True)
+                hong_lien += 1
     finally:
         tool.quit()
 

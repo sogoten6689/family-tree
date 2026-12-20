@@ -12,6 +12,9 @@ import json
 import sys
 from pathlib import Path
 
+MAX_CAP = 25  # nhiều cặp quá thì câu trả lời JSON dài, Gemini dễ cắt ngang
+MAX_ANH = 6   # nhiều ảnh quá thì Gemini bỏ sót ảnh
+
 TIEU_CHI = """Bạn là người thẩm định ngữ liệu song ngữ Hán – Việt (gia phả Hán Nôm). Đính kèm là ảnh trang gốc.
 Dưới đây là các cặp câu do sinh viên làm: vế Hán (chép từ ảnh) và vế Việt (dịch nghĩa).
 Chấm TỪNG cặp, đối chiếu với ẢNH, theo tiêu chí:
@@ -42,20 +45,23 @@ def main(gan: str, anh: str, ra: str, moi_lo: str = "3") -> None:
         if not c["chac"]:
             i = tat_ca.index(c["trang"][0]) if c["trang"][0] in tat_ca else -1
             c["trang"] = sorted({*c["trang"], *[tat_ca[j] for j in (i - 1, i + 1) if 0 <= j < len(tat_ca)]})
-    trang_co_cap = sorted({t for c in caps for t in c["trang"]})
-    n = int(moi_lo)
     out = Path(ra)
     out.mkdir(parents=True, exist_ok=True)
-    da_hoi: set[int] = set()
-    for k in range(0, len(trang_co_cap), n):
-        nhom = trang_co_cap[k:k + n]
-        # Mỗi cặp chỉ hỏi một lần: ở lô chứa trang đầu tiên của nó.
-        cap_lo = [c for c in caps if c["dong"] not in da_hoi and c["trang"][0] in nhom]
-        if not cap_lo:
-            continue
+    # Lô theo thứ tự trang đầu của cặp; mỗi lô tối đa MAX_CAP cặp, MAX_ANH ảnh và int(moi_lo) trang chính.
+    caps.sort(key=lambda c: (c["trang"][0], c["dong"]))
+    lo, cur, anh, chinh = [], [], set(), set()
+    for c in caps:
+        anh2, chinh2 = anh | set(c["trang"]), chinh | {c["trang"][0]}
+        if cur and (len(cur) >= MAX_CAP or len(anh2) > MAX_ANH or len(chinh2) > int(moi_lo)):
+            lo.append(cur)
+            cur, anh2, chinh2 = [], set(c["trang"]), {c["trang"][0]}
+        cur.append(c)
+        anh, chinh = anh2, chinh2
+    if cur:
+        lo.append(cur)
+    for k, cap_lo in enumerate(lo, 1):
+        so = f"{k:02d}"
         anh_lo = sorted({t for c in cap_lo for t in c["trang"]})
-        da_hoi |= {c["dong"] for c in cap_lo}
-        so = f"{k // n + 1:02d}"
         dong = "\n".join(
             f'[dong {c["dong"]}] (trang {", ".join(c["trang"])})\nHán: {c["han"]}\nViệt: {c["viet"]}\n' for c in cap_lo
         )
@@ -64,6 +70,7 @@ def main(gan: str, anh: str, ra: str, moi_lo: str = "3") -> None:
         (out / f"lo_{so}.json").write_text(json.dumps(
             {"anh": [str(next(anh_dir.glob(t + ".*"))) for t in anh_lo], "dong": [c["dong"] for c in cap_lo]},
             ensure_ascii=False), encoding="utf-8")
+    da_hoi = {c["dong"] for c in caps}
     print(f"{len(caps)} cặp, {len(da_hoi)} đã chia lô, {len(list(out.glob('lo_*.txt')))} lô")
 
 
