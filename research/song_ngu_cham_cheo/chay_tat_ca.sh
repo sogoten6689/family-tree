@@ -24,7 +24,7 @@ mot_luot() {
     [ -z "$b" ] && continue
     O=$G/$b
     echo "=== $b $(date '+%d/%m %H:%M')"
-    caffeinate -i "$PY" -u "$R/cham_gemini.py" "$O/de" "$O/gemini.jsonl" --timeout 300 --thu-lai 1 2>&1 </dev/null \
+    caffeinate -i "$PY" -u "$R/cham_gemini.py" "$O/de" "$O/gemini.jsonl" --timeout 600 --thu-lai 1 2>&1 </dev/null \
       | grep --line-buffered -v Refreshed
     [ "${PIPESTATUS[0]}" = 2 ] && return 2
   done < "$DS"
