@@ -77,7 +77,7 @@ def chon_che_do(tool, ten: str) -> str:
     const ten = arguments[0];
     const nut = document.querySelector('[data-test-id="bard-mode-menu-button"]');
     if (!nut) return 'khong_thay_nut';
-    if ((nut.innerText || '').trim() === ten) return ten;
+    if ((nut.innerText || '').trim().split('\\n')[0].trim() === ten) return ten;
     nut.click();
     return 'mo_menu';
     """
@@ -94,10 +94,12 @@ def chon_che_do(tool, ten: str) -> str:
             ten,
         )
         time.sleep(1)
-    return tool.driver.execute_script(
+    # Nhãn có thể kèm cấp độ tư duy của tài khoản ("Neon\nCao"): giữ lại để ghi vào kết quả.
+    nhan = tool.driver.execute_script(
         "const n=document.querySelector('[data-test-id=\"bard-mode-menu-button\"]');"
         "return n ? (n.innerText||'').trim() : '';"
     ) or "khong_ro"
+    return " ".join(nhan.split())
 
 
 def boc_json(text: str | None) -> list | None:
@@ -193,7 +195,7 @@ def cham_lo(tool, de: str, anh: list[str], dong: list[int], che_do: str) -> tupl
     if not cho(lambda: so_anh_dinh_kem(tool) == len(anh), 40):
         return None, "", f"thieu_anh {so_anh_dinh_kem(tool)}/{len(anh)}"
     mode = chon_che_do(tool, che_do)
-    if mode != che_do:
+    if mode != che_do and not mode.startswith(che_do + " "):
         return None, mode, f"sai_che_do {mode}"
     time.sleep(3)
     if so_anh_dinh_kem(tool) != len(anh):
