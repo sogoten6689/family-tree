@@ -22,9 +22,22 @@ from pathlib import Path
 TOOL_DIR = Path(__file__).resolve().parents[1] / "hannom-bilingual-dataset" / "TOOL_Gemini_API"
 PROFILE_DIR = Path.home() / ".cache" / "gemini_api_chrome"
 GIAM_KHAO = "gemini-web"
+CHO_MODEL, MAX_CHO_MODEL = 600, 12  # bị thay model: chờ 10 phút một lần, tối đa 2 giờ
 
 
 def tao_tool(ra: Path, dang_nhap_tay: bool, timeout: int):
+    """Mở Chrome; trang đôi khi tải lỗi (không thấy ô nhập) nên thử tối đa 3 lần."""
+    for i in range(3):
+        try:
+            return _tao_tool(ra, dang_nhap_tay, timeout)
+        except Exception as e:  # noqa: BLE001 — SystemExit (chưa đăng nhập) vẫn đi thẳng ra ngoài
+            print(f"mở Chrome lỗi {type(e).__name__} (lần {i + 1})", flush=True)
+            if i == 2:
+                raise
+            time.sleep(20)
+
+
+def _tao_tool(ra: Path, dang_nhap_tay: bool, timeout: int):
     cfg = configparser.ConfigParser(interpolation=None)
     cfg.read(TOOL_DIR / "tool_gemini_api.ini", encoding="utf-8")
     cfg.set("options", "user-data-dir", str(PROFILE_DIR))
@@ -94,7 +107,11 @@ def chon_che_do(tool, ten: str) -> str:
             ten,
         )
         time.sleep(1)
-    # Nhãn có thể kèm cấp độ tư duy của tài khoản ("Neon\nCao"): giữ lại để ghi vào kết quả.
+    return doc_che_do(tool)
+
+
+def doc_che_do(tool) -> str:
+    """Nhãn chế độ đang hiện, kèm cấp độ tư duy nếu có ("Neon Cao"). Đọc SAU khi trả lời thì ra model thật."""
     nhan = tool.driver.execute_script(
         "const n=document.querySelector('[data-test-id=\"bard-mode-menu-button\"]');"
         "return n ? (n.innerText||'').trim() : '';"
@@ -201,6 +218,10 @@ def cham_lo(tool, de: str, anh: list[str], dong: list[int], che_do: str) -> tupl
     if so_anh_dinh_kem(tool) != len(anh):
         return None, mode, "rot_anh_truoc_khi_gui"
     text = tool.send_request(de)
+    # Neon quá tải thì Gemini tự trả lời bằng model khác (Heli) dù đã chọn Neon; nhãn chế độ đổi theo.
+    mode = doc_che_do(tool)
+    if text and mode.split(" ")[0] != che_do.split(" ")[0]:
+        return None, mode, f"bi_thay_model {mode}"
     a = boc_json(text) or boc_json(json_tu_dom(tool))
     if a is None:
         return None, mode, "khong_boc_duoc_json"
@@ -242,7 +263,9 @@ def main() -> None:
                 sys.exit(2)
             meta = json.loads((de_dir / f"lo_{so}.json").read_text(encoding="utf-8"))
             de = (de_dir / f"lo_{so}.txt").read_text(encoding="utf-8")
-            for lan in range(1, a.thu_lai + 2):
+            lan, cho_model = 0, 0
+            while lan <= a.thu_lai:
+                lan += 1
                 t0 = time.time()
                 try:
                     kq, mode, loi = cham_lo(tool, de, meta["anh"], meta["dong"], a.che_do)
@@ -262,6 +285,14 @@ def main() -> None:
                 except Exception:  # noqa: BLE001 — chụp chỉ để chẩn đoán
                     pass
                 print(f"lô {so} lần {lan}: {loi} (ảnh: {anh_loi.name})", flush=True)
+                if loi.startswith("bi_thay_model") and cho_model < MAX_CHO_MODEL:
+                    cho_model += 1  # model quá tải là tạm thời: chờ rồi thử lại, không tính là lô hỏng
+                    lan -= 1
+                    dong_tool(tool)
+                    print(f"lô {so}: chờ {CHO_MODEL // 60} phút ({cho_model}/{MAX_CHO_MODEL})", flush=True)
+                    time.sleep(CHO_MODEL)
+                    tool = tao_tool(ra.parent, False, a.timeout)
+                    continue
                 dong_tool(tool)  # phiên hỏng một lần thường hỏng tiếp: mở Chrome mới
                 time.sleep(5)
                 tool = tao_tool(ra.parent, False, a.timeout)
