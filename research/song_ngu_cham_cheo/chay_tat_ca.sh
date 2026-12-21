@@ -1,5 +1,5 @@
 #!/bin/bash
-# Cho Gemini chấm lần lượt mọi cuốn trong danh_sach_cuon.txt. Một cuốn báo 3 lô liên tiếp hỏng (thường do
+# Cho Gemini chấm lần lượt mọi cuốn trong danh_sach_cuon.txt. Một cuốn báo 3 lô liên tiếp hỏng (có thể do
 # hết hạn mức) thì nghỉ tới 24 giờ sau rồi chạy tiếp các lô còn thiếu, tối đa SO_NGAY lượt (mặc định 14).
 # Dùng: bash chay_tat_ca.sh <data_dir>
 PY=${PY:-$HOME/.pyenv/versions/3.10.0/bin/python3}  # bản có selenium + undetected_chromedriver

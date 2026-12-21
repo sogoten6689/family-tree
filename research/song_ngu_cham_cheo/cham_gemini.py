@@ -37,9 +37,24 @@ def tao_tool(ra: Path, dang_nhap_tay: bool, timeout: int):
     with ini.open("w", encoding="utf-8") as f:
         cfg.write(f)
     sys.path.insert(0, str(TOOL_DIR))
-    from tool_gemini_api import ToolGeminiAPI  # noqa: PLC0415
+    import tool_gemini_api  # noqa: PLC0415
 
-    tool = ToolGeminiAPI(str(ini))
+    # Cửa sổ bị cửa sổ khác che thì Chrome ngừng vẽ (đo 21/12: hidden, 0 khung hình/1,5s). Giao diện Gemini
+    # khi đó đứng hình: ảnh đã tải lên mà không hiện, bấm Gửi không chạy, câu trả lời không hiện ra.
+    goc = tool_gemini_api.uc.ChromeOptions
+
+    def tuy_chon():
+        o = goc()
+        for co in ("--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
+                   "--disable-background-timer-throttling"):
+            o.add_argument(co)
+        return o
+
+    tool_gemini_api.uc.ChromeOptions = tuy_chon
+    try:
+        tool = tool_gemini_api.ToolGeminiAPI(str(ini))
+    finally:
+        tool_gemini_api.uc.ChromeOptions = goc
     if not tool.is_login():
         if not dang_nhap_tay:
             tool.quit()
@@ -115,13 +130,6 @@ def json_tu_dom(tool) -> str | None:
         return None
 
 
-def con_song(tool) -> bool:
-    try:
-        return bool(tool.driver.current_url)
-    except Exception:  # noqa: BLE001
-        return False
-
-
 def dong_tool(tool) -> None:
     try:
         tool.quit()
@@ -129,12 +137,67 @@ def dong_tool(tool) -> None:
         pass
 
 
+def cho(dieu_kien, giay: float) -> bool:
+    het = time.time() + giay
+    while time.time() < het:
+        try:
+            if dieu_kien():
+                return True
+        except Exception:  # noqa: BLE001 — trang đang tải lại
+            pass
+        time.sleep(0.5)
+    return False
+
+
+def trang_san_sang(tool) -> bool:
+    """Nút chế độ chỉ hiện khi Gemini tải xong; thao tác sớm hơn thì ảnh đính kèm bị rơi mất."""
+    return cho(lambda: tool.driver.execute_script(
+        "const n=document.querySelector('[data-test-id=\"bard-mode-menu-button\"]');"
+        "return !!(n && (n.innerText||'').trim());"), 40)
+
+
+def so_anh_dinh_kem(tool) -> int:
+    return int(tool.driver.execute_script("return document.querySelectorAll('uploader-file-preview').length;") or 0)
+
+
+def xoa_nhap(tool) -> None:
+    """Gemini giữ lại prompt chưa gửi. Phải xoá: chữ "trang 048" trong đó làm tool tưởng 048.jpg đã đính kèm."""
+    tool.driver.execute_script(
+        """
+        const el = document.querySelector('rich-textarea [contenteditable="true"], .ql-editor');
+        if (el && (el.innerText || '').trim()) {
+          el.focus(); document.execCommand('selectAll', false, null); document.execCommand('delete', false, null);
+        }
+        """
+    )
+
+
 def cham_lo(tool, de: str, anh: list[str], dong: list[int], che_do: str) -> tuple[list | None, str, str]:
     tool.new_chat()
     time.sleep(2)
-    if not tool.upload_file(anh):  # upload_file tự refresh trang, nên chọn chế độ SAU bước này
-        return None, "", "upload_that_bai"
+    if not trang_san_sang(tool):
+        return None, "", "trang_chua_tai_xong"
+    xoa_nhap(tool)
+    goc = tool.refresh
+
+    def refresh_roi_cho():  # upload_file tự refresh rồi chỉ chờ 2 giây
+        goc()
+        trang_san_sang(tool)
+        xoa_nhap(tool)
+
+    tool.refresh = refresh_roi_cho
+    try:
+        tool.upload_file(anh)  # không tin giá trị trả về, tự đếm ảnh ở dưới
+    finally:
+        tool.refresh = goc
+    if not cho(lambda: so_anh_dinh_kem(tool) == len(anh), 40):
+        return None, "", f"thieu_anh {so_anh_dinh_kem(tool)}/{len(anh)}"
     mode = chon_che_do(tool, che_do)
+    if mode != che_do:
+        return None, mode, f"sai_che_do {mode}"
+    time.sleep(3)
+    if so_anh_dinh_kem(tool) != len(anh):
+        return None, mode, "rot_anh_truoc_khi_gui"
     text = tool.send_request(de)
     a = boc_json(text) or boc_json(json_tu_dom(tool))
     if a is None:
@@ -172,7 +235,7 @@ def main() -> None:
     hong_lien = 0
     try:
         for so in can:
-            if hong_lien >= 3:  # thường do hết hạn mức Neon hoặc Gemini đổi giao diện: dừng, đừng đốt lượt
+            if hong_lien >= 3:  # hết hạn mức, mất đăng nhập hoặc Gemini đổi giao diện: dừng, đừng đốt lượt
                 print("DỪNG: 3 lô liên tiếp hỏng — xem loi/*.png", flush=True)
                 sys.exit(2)
             meta = json.loads((de_dir / f"lo_{so}.json").read_text(encoding="utf-8"))
@@ -197,10 +260,9 @@ def main() -> None:
                 except Exception:  # noqa: BLE001 — chụp chỉ để chẩn đoán
                     pass
                 print(f"lô {so} lần {lan}: {loi} (ảnh: {anh_loi.name})", flush=True)
-                if not con_song(tool):
-                    print("Phiên Chrome đã mất: mở lại", flush=True)
-                    dong_tool(tool)
-                    tool = tao_tool(ra.parent, False, a.timeout)
+                dong_tool(tool)  # phiên hỏng một lần thường hỏng tiếp: mở Chrome mới
+                time.sleep(5)
+                tool = tao_tool(ra.parent, False, a.timeout)
             else:
                 print(f"lô {so}: BỎ sau {a.thu_lai + 1} lần", flush=True)
                 hong_lien += 1

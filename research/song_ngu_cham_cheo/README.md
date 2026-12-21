@@ -52,8 +52,11 @@ python3 $R/xuat_bo_du_lieu.py data/01_interim/cham_cheo_sv data/03_derived/song_
 ## Chạy cả bộ (nhiều cuốn)
 
 1. `bash chay_tat_ca.sh <data_dir>`: Gemini chấm lần lượt các cuốn trong `danh_sach_cuon.txt`, bỏ qua lô đã có.
-   Hỏng 3 lô liên tiếp (thường do hết hạn mức Neon) thì nghỉ tới 24 giờ kể từ đầu lượt rồi chạy tiếp, tối đa
+   Hỏng 3 lô liên tiếp (hết hạn mức, mất đăng nhập hoặc Gemini đổi giao diện) thì nghỉ tới 24 giờ kể từ đầu lượt rồi chạy tiếp, tối đa
    `SO_NGAY=14` lượt. Biến `PY` chỉ Python có `selenium` và `undetected_chromedriver`.
 2. `chon_mau.py`: chọn cặp cho Claude chấm: mọi cặp Gemini báo lỗi, cộng 5% ngẫu nhiên cặp Gemini cho qua
    (ít nhất 5 cặp mỗi cuốn). Chỉ phần 5% là Claude chấm độc lập, không biết trước ý Gemini.
 3. `doi_chieu.py`: cặp Gemini cho qua mà không vào mẫu được hạng A với `kiem_cheo=false`, tức mới một máy đọc.
+
+Lưu ý: Chrome ngừng vẽ trang khi cửa sổ bị che, làm Gemini đứng hình (giống hết hạn mức nhưng không phải).
+`cham_gemini.py` đã bật cờ để vẫn vẽ khi bị che, và chỉ gửi đề khi đếm đủ ảnh đính kèm và đúng chế độ.
