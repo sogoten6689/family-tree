@@ -147,17 +147,23 @@ def han_muc(tool) -> datetime | None:
         ".map(e => e.innerText).join(' ');") or "")
 
 
-def boc_json(text: str | None) -> list | None:
-    if not text:
+def boc_json(text: str | None, dong: list[int] | None = None) -> list | None:
+    """Lấy mảng JSON kết quả. Carbon có khi viết cả bản nháp rồi mới tới bản cuối, nên duyệt mọi mảng trong
+    câu trả lời và lấy mảng CUỐI CÙNG đủ dòng; không mảng nào đủ thì lấy mảng nhiều dòng nhất."""
+    dec, ung_vien = json.JSONDecoder(), []
+    i = 0
+    while (m := re.compile(r"\[\s*\{").search(text or "", i)):
+        try:
+            a, i = dec.raw_decode(text, m.start())
+        except ValueError:
+            i = m.start() + 1
+            continue
+        if all(isinstance(x, dict) and "dong" in x and "han_dung" in x and "viet_nhan" in x for x in a):
+            ung_vien.append(a)
+    if not ung_vien:
         return None
-    i, j = text.find("["), text.rfind("]")
-    if i < 0 or j <= i:
-        return None
-    try:
-        a = json.loads(text[i:j + 1])
-    except ValueError:
-        return None
-    return a if isinstance(a, list) and all(isinstance(x, dict) and "dong" in x for x in a) else None
+    du = [a for a in ung_vien if dong and set(dong) <= {int(x["dong"]) for x in a}]
+    return du[-1] if du else max(ung_vien, key=len)
 
 
 def json_tu_dom(tool) -> str | None:
@@ -165,12 +171,11 @@ def json_tu_dom(tool) -> str | None:
     try:
         return tool.driver.execute_script(
             """
-            const rs = [...document.querySelectorAll('model-response')];
-            if (!rs.length) return null;
-            const last = rs[rs.length - 1];
-            const c = [...last.querySelectorAll('code, pre')].map(e => e.textContent || '')
+            const last = [...document.querySelectorAll('model-response')].pop();
+            if (!last) return null;
+            const c = [...last.querySelectorAll('pre, code')].map(e => e.textContent || '')
               .filter(t => t.includes('"dong"'));
-            return c.length ? c.sort((a, b) => b.length - a.length)[0] : null;
+            return [...c, last.innerText || ''].join('\\n');
             """
         )
     except Exception:  # noqa: BLE001
@@ -252,7 +257,7 @@ def cham_lo(tool, de: str, anh: list[str], dong: list[int], che_do: str) -> tupl
     mode = doc_che_do(tool)
     if text and mode.split(" ")[0] != che_do.split(" ")[0]:
         return None, mode, f"bi_thay_model {mode}"
-    a = boc_json(text) or boc_json(json_tu_dom(tool))
+    a = boc_json((text or "") + "\n" + (json_tu_dom(tool) or ""), dong)
     if a is None:
         return None, mode, "khong_boc_duoc_json"
     thieu = set(dong) - {int(x["dong"]) for x in a}

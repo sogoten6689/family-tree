@@ -1,7 +1,7 @@
 #!/bin/bash
 # Cho Gemini chấm lần lượt mọi cuốn trong danh_sach_cuon.txt. Một cuốn báo 3 lô liên tiếp hỏng (có thể do
 # hết hạn mức) thì nghỉ tới 24 giờ sau rồi chạy tiếp các lô còn thiếu, tối đa SO_NGAY lượt (mặc định 14).
-# Dùng: bash chay_tat_ca.sh <data_dir>
+# Dùng: [CHE_DO=Carbon] bash chay_tat_ca.sh <data_dir>
 PY=${PY:-$HOME/.pyenv/versions/3.10.0/bin/python3}  # bản có selenium + undetected_chromedriver
 D=${1:?data dir}; R=$(cd "$(dirname "$0")" && pwd)
 G=$D/01_interim/cham_cheo_sv; DS=$G/danh_sach_cuon.txt
@@ -24,7 +24,7 @@ mot_luot() {
     [ -z "$b" ] && continue
     O=$G/$b
     echo "=== $b $(date '+%d/%m %H:%M')"
-    caffeinate -i "$PY" -u "$R/cham_gemini.py" "$O/de" "$O/gemini.jsonl" --timeout 600 --thu-lai 1 2>&1 </dev/null \
+    caffeinate -i "$PY" -u "$R/cham_gemini.py" "$O/de" "$O/gemini.jsonl" --che-do "${CHE_DO:-Carbon}" --timeout 600 --thu-lai 1 2>&1 </dev/null \
       | grep --line-buffered -v Refreshed
     [ "${PIPESTATUS[0]}" = 2 ] && return 2
   done < "$DS"

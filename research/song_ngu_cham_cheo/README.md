@@ -60,3 +60,7 @@ python3 $R/xuat_bo_du_lieu.py data/01_interim/cham_cheo_sv data/03_derived/song_
 
 Lưu ý: Chrome ngừng vẽ trang khi cửa sổ bị che, làm Gemini đứng hình (giống hết hạn mức nhưng không phải).
 `cham_gemini.py` đã bật cờ để vẫn vẽ khi bị che, và chỉ gửi đề khi đếm đủ ảnh đính kèm và đúng chế độ.
+
+Chọn chế độ (đo 21/12 trên lô 03 và 06 của hxh-105, 47 cặp, 16 cặp có lỗi đã soi ảnh): Carbon bắt 16/16 và thấy thêm
+lỗi thật mà Neon bỏ sót; Tự động bắt 15/16 nhưng báo nhầm hàng loạt chữ dị thể; Heli từ chối trả lời một lô. 16 lỗi này
+do Neon báo trước nên không dùng để so Neon với loại khác. Mặc định: Carbon. Trường `che_do` ghi loại đã chấm từng cặp.
