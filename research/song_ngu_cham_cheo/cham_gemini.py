@@ -15,8 +15,10 @@ from __future__ import annotations
 import argparse
 import configparser
 import json
+import re
 import sys
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 TOOL_DIR = Path(__file__).resolve().parents[1] / "hannom-bilingual-dataset" / "TOOL_Gemini_API"
@@ -119,6 +121,32 @@ def doc_che_do(tool) -> str:
     return " ".join(nhan.split())
 
 
+def gio_dat_lai(nhan: str, bay_gio: datetime | None = None) -> datetime | None:
+    """"Hạn mức sẽ được đặt lại vào0:45 22 thg 12" → thời điểm; không có thông báo thì None."""
+    if "Hạn mức" not in nhan:
+        return None
+    nay = bay_gio or datetime.now()
+    m = re.search(r"vào\s*(\d{1,2}):(\d{2})(?:\s*,?\s*(\d{1,2}) thg (\d{1,2}))?", nhan)
+    if not m:
+        return nay + timedelta(hours=1)
+    gio, phut, ngay, thang = (int(x) if x else None for x in m.groups())
+    t = nay.replace(hour=gio, minute=phut, second=0, microsecond=0)
+    if ngay:
+        t = t.replace(month=thang, day=ngay)
+        if t < nay - timedelta(days=180):  # thông báo tháng 1 khi đang ở tháng 12
+            t = t.replace(year=t.year + 1)
+    elif t < nay:
+        t += timedelta(days=1)
+    return t
+
+
+def han_muc(tool) -> datetime | None:
+    """Mục chế độ bị khoá trong menu đang mở, nếu có, kèm giờ đặt lại."""
+    return gio_dat_lai(tool.driver.execute_script(
+        "return [...document.querySelectorAll('[role=\"menuitemradio\"][aria-disabled=\"true\"]')]"
+        ".map(e => e.innerText).join(' ');") or "")
+
+
 def boc_json(text: str | None) -> list | None:
     if not text:
         return None
@@ -212,6 +240,8 @@ def cham_lo(tool, de: str, anh: list[str], dong: list[int], che_do: str) -> tupl
     if not cho(lambda: so_anh_dinh_kem(tool) == len(anh), 40):
         return None, "", f"thieu_anh {so_anh_dinh_kem(tool)}/{len(anh)}"
     mode = chon_che_do(tool, che_do)
+    if mode.split(" ")[0] != che_do.split(" ")[0] and (t := han_muc(tool)):
+        return None, mode, f"het_han_muc {t.isoformat()}"
     if mode != che_do and not mode.startswith(che_do + " "):
         return None, mode, f"sai_che_do {mode}"
     time.sleep(3)
@@ -285,6 +315,16 @@ def main() -> None:
                 except Exception:  # noqa: BLE001 — chụp chỉ để chẩn đoán
                     pass
                 print(f"lô {so} lần {lan}: {loi} (ảnh: {anh_loi.name})", flush=True)
+                if loi.startswith("het_han_muc"):
+                    lan -= 1  # không phải lỗi của lô: nghỉ tới giờ Gemini đặt lại hạn mức
+                    den = datetime.fromisoformat(loi.split(" ")[1]) + timedelta(minutes=3)
+                    den = max(den, datetime.now() + timedelta(minutes=5))
+                    dong_tool(tool)
+                    print(f"HẾT HẠN MỨC {a.che_do}: nghỉ tới {den:%H:%M %d/%m}", flush=True)
+                    while datetime.now() < den:  # theo đồng hồ, không sleep một mạch, để máy ngủ dậy vẫn đúng giờ
+                        time.sleep(30)
+                    tool = tao_tool(ra.parent, False, a.timeout)
+                    continue
                 if loi.startswith("bi_thay_model") and cho_model < MAX_CHO_MODEL:
                     cho_model += 1  # model quá tải là tạm thời: chờ rồi thử lại, không tính là lô hỏng
                     lan -= 1
