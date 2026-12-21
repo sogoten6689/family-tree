@@ -115,6 +115,20 @@ def json_tu_dom(tool) -> str | None:
         return None
 
 
+def con_song(tool) -> bool:
+    try:
+        return bool(tool.driver.current_url)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def dong_tool(tool) -> None:
+    try:
+        tool.quit()
+    except Exception:  # noqa: BLE001 — phiên đã chết thì không còn gì để đóng
+        pass
+
+
 def cham_lo(tool, de: str, anh: list[str], dong: list[int], che_do: str) -> tuple[list | None, str, str]:
     tool.new_chat()
     time.sleep(2)
@@ -165,7 +179,10 @@ def main() -> None:
             de = (de_dir / f"lo_{so}.txt").read_text(encoding="utf-8")
             for lan in range(1, a.thu_lai + 2):
                 t0 = time.time()
-                kq, mode, loi = cham_lo(tool, de, meta["anh"], meta["dong"], a.che_do)
+                try:
+                    kq, mode, loi = cham_lo(tool, de, meta["anh"], meta["dong"], a.che_do)
+                except Exception as e:  # noqa: BLE001 — Chrome chết giữa chừng: tính là một lần hỏng
+                    kq, mode, loi = None, "", f"ngoai_le {type(e).__name__}"
                 if kq is not None:
                     with ra.open("a", encoding="utf-8") as f:
                         for x in kq:
@@ -180,11 +197,15 @@ def main() -> None:
                 except Exception:  # noqa: BLE001 — chụp chỉ để chẩn đoán
                     pass
                 print(f"lô {so} lần {lan}: {loi} (ảnh: {anh_loi.name})", flush=True)
+                if not con_song(tool):
+                    print("Phiên Chrome đã mất: mở lại", flush=True)
+                    dong_tool(tool)
+                    tool = tao_tool(ra.parent, False, a.timeout)
             else:
                 print(f"lô {so}: BỎ sau {a.thu_lai + 1} lần", flush=True)
                 hong_lien += 1
     finally:
-        tool.quit()
+        dong_tool(tool)
 
 
 if __name__ == "__main__":

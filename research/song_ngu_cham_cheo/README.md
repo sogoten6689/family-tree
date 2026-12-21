@@ -48,3 +48,12 @@ python3 $R/xuat_bo_du_lieu.py data/01_interim/cham_cheo_sv data/03_derived/song_
   đồng thuận, không đo độ đúng.
 - Vòng 2 không còn độc lập (mỗi bên thấy lập luận bên kia) — đúng thiết kế, nhưng ghi rõ `cach` trong vong2.jsonl.
 - Gemini web: hạn mức theo tài khoản; giao diện đổi thì `TOOL_Gemini_API` có thể vỡ (xem `loi/*.png`).
+
+## Chạy cả bộ (nhiều cuốn)
+
+1. `bash chay_tat_ca.sh <data_dir>`: Gemini chấm lần lượt các cuốn trong `danh_sach_cuon.txt`, bỏ qua lô đã có.
+   Hỏng 3 lô liên tiếp (thường do hết hạn mức Neon) thì nghỉ tới 24 giờ kể từ đầu lượt rồi chạy tiếp, tối đa
+   `SO_NGAY=14` lượt. Biến `PY` chỉ Python có `selenium` và `undetected_chromedriver`.
+2. `chon_mau.py`: chọn cặp cho Claude chấm: mọi cặp Gemini báo lỗi, cộng 5% ngẫu nhiên cặp Gemini cho qua
+   (ít nhất 5 cặp mỗi cuốn). Chỉ phần 5% là Claude chấm độc lập, không biết trước ý Gemini.
+3. `doi_chieu.py`: cặp Gemini cho qua mà không vào mẫu được hạng A với `kiem_cheo=false`, tức mới một máy đọc.

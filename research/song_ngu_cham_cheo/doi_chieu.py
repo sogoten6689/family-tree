@@ -40,7 +40,7 @@ def ban_sua(nhan: dict, han: str, viet: str) -> tuple[str, str]:
 
 
 def co_loi(n: dict) -> bool:
-    return (not n["han_dung"]) or n["viet_nhan"] != "dung"
+    return (not n["han_dung"]) or n["viet_nhan"] != "dung" or not n.get("tron_y", True)
 
 
 def kappa(a: list[bool], b: list[bool]) -> float | None:
@@ -58,6 +58,16 @@ def main(thu_muc: str) -> None:
     caps, cl, ge, v2 = (doc(d / f) for f in ("gan_trang.jsonl", "claude.jsonl", "gemini.jsonl", "vong2.jsonl"))
     chung = sorted(set(cl) & set(ge))
     out, dem = [], {"A": 0, "B": 0, "C": 0}
+    # Chạy cả bộ: Claude chỉ chấm cặp Gemini báo lỗi + mẫu 5% cặp Gemini đúng (chon_mau.py).
+    # Cặp Gemini đúng mà Claude không chấm → hạng A, kiem_cheo=false (chỉ một giám khảo).
+    chi_gemini = sorted(k for k in set(ge) - set(cl) if not co_loi(ge[k]))
+    for k in chi_gemini:
+        c = caps[k]
+        dem["A"] += 1
+        out.append({"dong": k, "trang": c["trang"], "hang": "A", "nguon": "chi_gemini", "kiem_cheo": False,
+                    "han": c["han"], "viet": c["viet"], "han_sv": c["han"], "viet_sv": c["viet"],
+                    "claude": None, "gemini": ge[k], "vong2": None})
+    chua_xu_ly = sorted(set(caps) - set(chung) - set(chi_gemini))
     for k in chung:
         c, x, y = caps[k], cl[k], ge[k]
         hx, vx = ban_sua(x, c["han"], c["viet"])
@@ -74,9 +84,11 @@ def main(thu_muc: str) -> None:
         else:
             hang, han, viet, nguon = "C", c["han"], c["viet"], "bat_dong"
         dem[hang] += 1
-        out.append({"dong": k, "trang": c["trang"], "hang": hang, "nguon": nguon, "han": han, "viet": viet,
+        out.append({"dong": k, "trang": c["trang"], "hang": hang, "nguon": nguon, "kiem_cheo": True,
+                    "han": han, "viet": viet,
                     "han_sv": c["han"], "viet_sv": c["viet"], "claude": x, "gemini": y,
                     "vong2": v2.get(k)})
+    out.sort(key=lambda r: r["dong"])
     with open(d / "doi_chieu.jsonl", "w", encoding="utf-8") as f:
         for r in out:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
@@ -89,7 +101,14 @@ def main(thu_muc: str) -> None:
         "dong_thuan_co_loi": round(sum(x == y for x, y in zip(a, b)) / len(a), 3) if a else None,
         "kappa_co_loi": kappa(a, b),
         "dong_vong2": sorted(v2),
+        "chi_gemini": len(chi_gemini),
+        "chua_xu_ly": chua_xu_ly,
     }
+    # Tỷ lệ Gemini bỏ sót: trong các cặp Gemini chấm đúng mà Claude có chấm (mẫu), Claude thấy lỗi bao nhiêu.
+    mau = [k for k in chung if not co_loi(ge[k])]
+    if mau:
+        sot = sum(co_loi(cl[k]) for k in mau)
+        tk["gemini_bo_sot"] = {"mau": len(mau), "claude_thay_loi": sot, "ty_le": round(sot / len(mau), 3)}
     (d / "tong_ket.json").write_text(json.dumps(tk, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(tk, ensure_ascii=False))
 
