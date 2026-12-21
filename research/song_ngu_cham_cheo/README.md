@@ -64,3 +64,6 @@ Lưu ý: Chrome ngừng vẽ trang khi cửa sổ bị che, làm Gemini đứng 
 Chọn chế độ (đo 21/12 trên lô 03 và 06 của hxh-105, 47 cặp, 16 cặp có lỗi đã soi ảnh): Carbon bắt 16/16 và thấy thêm
 lỗi thật mà Neon bỏ sót; Tự động bắt 15/16 nhưng báo nhầm hàng loạt chữ dị thể; Heli từ chối trả lời một lô. 16 lỗi này
 do Neon báo trước nên không dùng để so Neon với loại khác. Mặc định: Carbon. Trường `che_do` ghi loại đã chấm từng cặp.
+
+Từ 21/12 chạy xen: Carbon trước, hết hạn mức thì sang Neon, hết cả hai thì nghỉ tới giờ đặt lại sớm nhất. Mẫu kiểm của
+Claude là 5% cặp Carbon cho qua và 15% cặp Neon cho qua (mỗi nhóm ít nhất 5 cặp mỗi cuốn).

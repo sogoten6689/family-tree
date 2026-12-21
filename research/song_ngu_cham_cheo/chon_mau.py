@@ -16,6 +16,9 @@ import sys
 from pathlib import Path
 
 
+TY_LE_NEON = 0.15
+
+
 def co_loi(n: dict) -> bool:
     return (not n["han_dung"]) or n["viet_nhan"] != "dung" or not n.get("tron_y", True)
 
@@ -28,8 +31,12 @@ def main(thu_muc: str, ty_le: str = "0.05") -> None:
     bao_loi = sorted(k for k in g if co_loi(g[k]))
     dung = sorted(k for k in g if not co_loi(g[k]))
     rng = random.Random(int(hashlib.sha1(d.name.encode()).hexdigest()[:8], 16))
-    n = min(len(dung), max(5, math.ceil(len(dung) * float(ty_le))))
-    mau = sorted(rng.sample(dung, n)) if dung else []
+    # Neon hay bỏ sót lỗi hơn Carbon (đo 21/12) nên kiểm 15% thay vì 5%.
+    mau = []
+    for nhom, tl in (([k for k in dung if g[k]["che_do"].startswith("Neon")], TY_LE_NEON),
+                     ([k for k in dung if not g[k]["che_do"].startswith("Neon")], float(ty_le))):
+        mau += rng.sample(nhom, min(len(nhom), max(5, math.ceil(len(nhom) * tl)))) if nhom else []
+    mau.sort()
     (d / "claude_can_cham.json").write_text(json.dumps(
         {"bao_loi": bao_loi, "mau_dung": mau, "gemini_thieu": thieu}, ensure_ascii=False), encoding="utf-8")
     print(f"{d.name}: {len(caps)} cặp; Gemini báo lỗi {len(bao_loi)}, đúng {len(dung)} → mẫu {len(mau)}; Gemini thiếu {len(thieu)}")

@@ -189,6 +189,15 @@ def dong_tool(tool) -> None:
         pass
 
 
+def chon_loai(thu_tu: list[str], khoa: dict[str, datetime], nay: datetime) -> tuple[str, datetime | None]:
+    """Loại ưu tiên cao nhất đang dùng được; nếu mọi loại đều bị khoá thì loại mở sớm nhất và giờ mở."""
+    for x in thu_tu:
+        if khoa.get(x, nay) <= nay:
+            return x, None
+    x = min(thu_tu, key=lambda c: khoa[c])
+    return x, khoa[x]
+
+
 def cho(dieu_kien, giay: float) -> bool:
     het = time.time() + giay
     while time.time() < het:
@@ -271,7 +280,7 @@ def main() -> None:
     ap.add_argument("thu_muc_de")
     ap.add_argument("ra_jsonl")
     ap.add_argument("--lo", nargs="*", help="chỉ chạy các lô này, vd 02 03")
-    ap.add_argument("--che-do", default="Neon")
+    ap.add_argument("--che-do", default="Carbon,Neon", help="thứ tự ưu tiên; hết hạn mức loại trước thì sang loại sau")
     ap.add_argument("--thu-lai", type=int, default=2)
     ap.add_argument("--timeout", type=int, default=600)
     ap.add_argument("--dang-nhap-tay", action="store_true")
@@ -291,6 +300,7 @@ def main() -> None:
         return
     tool = tao_tool(ra.parent, a.dang_nhap_tay, a.timeout)
     hong_lien = 0
+    thu_tu, khoa = [x.strip() for x in a.che_do.split(",") if x.strip()], {}
     try:
         for so in can:
             if hong_lien >= 3:  # hết hạn mức, mất đăng nhập hoặc Gemini đổi giao diện: dừng, đừng đốt lượt
@@ -300,10 +310,17 @@ def main() -> None:
             de = (de_dir / f"lo_{so}.txt").read_text(encoding="utf-8")
             lan, cho_model = 0, 0
             while lan <= a.thu_lai:
+                loai, den = chon_loai(thu_tu, khoa, datetime.now())
+                if den:
+                    dong_tool(tool)
+                    print(f"HẾT HẠN MỨC {'/'.join(thu_tu)}: nghỉ tới {den:%H:%M %d/%m}", flush=True)
+                    while datetime.now() < den:  # theo đồng hồ, để máy ngủ dậy vẫn đúng giờ
+                        time.sleep(30)
+                    tool = tao_tool(ra.parent, False, a.timeout)
                 lan += 1
                 t0 = time.time()
                 try:
-                    kq, mode, loi = cham_lo(tool, de, meta["anh"], meta["dong"], a.che_do)
+                    kq, mode, loi = cham_lo(tool, de, meta["anh"], meta["dong"], loai)
                 except Exception as e:  # noqa: BLE001 — Chrome chết giữa chừng: tính là một lần hỏng
                     kq, mode, loi = None, "", f"ngoai_le {type(e).__name__}"
                 if kq is not None:
@@ -320,24 +337,16 @@ def main() -> None:
                 except Exception:  # noqa: BLE001 — chụp chỉ để chẩn đoán
                     pass
                 print(f"lô {so} lần {lan}: {loi} (ảnh: {anh_loi.name})", flush=True)
-                if loi.startswith("het_han_muc"):
-                    lan -= 1  # không phải lỗi của lô: nghỉ tới giờ Gemini đặt lại hạn mức
-                    den = datetime.fromisoformat(loi.split(" ")[1]) + timedelta(minutes=3)
-                    den = max(den, datetime.now() + timedelta(minutes=5))
-                    dong_tool(tool)
-                    print(f"HẾT HẠN MỨC {a.che_do}: nghỉ tới {den:%H:%M %d/%m}", flush=True)
-                    while datetime.now() < den:  # theo đồng hồ, không sleep một mạch, để máy ngủ dậy vẫn đúng giờ
-                        time.sleep(30)
-                    tool = tao_tool(ra.parent, False, a.timeout)
-                    continue
-                if loi.startswith("bi_thay_model") and cho_model < MAX_CHO_MODEL:
-                    cho_model += 1  # model quá tải là tạm thời: chờ rồi thử lại, không tính là lô hỏng
+                if loi.startswith("het_han_muc"):  # không phải lỗi của lô: khoá loại này tới giờ đặt lại
                     lan -= 1
-                    dong_tool(tool)
-                    print(f"lô {so}: chờ {CHO_MODEL // 60} phút ({cho_model}/{MAX_CHO_MODEL})", flush=True)
-                    time.sleep(CHO_MODEL)
-                    tool = tao_tool(ra.parent, False, a.timeout)
-                    continue
+                    den = datetime.fromisoformat(loi.split(" ")[1]) + timedelta(minutes=3)
+                    khoa[loai] = max(den, datetime.now() + timedelta(minutes=5))
+                    print(f"{loai} hết hạn mức tới {khoa[loai]:%H:%M %d/%m}", flush=True)
+                elif loi.startswith("bi_thay_model") and cho_model < MAX_CHO_MODEL:
+                    lan -= 1  # quá tải là tạm thời: khoá loại này một lúc
+                    cho_model += 1
+                    khoa[loai] = datetime.now() + timedelta(seconds=CHO_MODEL)
+                    print(f"{loai} bị thay model, khoá {CHO_MODEL // 60} phút", flush=True)
                 dong_tool(tool)  # phiên hỏng một lần thường hỏng tiếp: mở Chrome mới
                 time.sleep(5)
                 tool = tao_tool(ra.parent, False, a.timeout)
