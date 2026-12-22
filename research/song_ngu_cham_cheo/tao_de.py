@@ -42,7 +42,7 @@ def main(gan: str, anh: str, ra: str, moi_lo: str = "3") -> None:
     anh_dir = Path(anh)
     tat_ca = sorted(p.stem for p in anh_dir.iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png"})
     for c in caps:  # cặp gắn không chắc: xem thêm trang trước, sau
-        if not c["chac"]:
+        if not c["chac"] and not c.get("trang_tay"):  # trang_tay: danh sách trang đã gán lại bằng tay, giữ nguyên
             i = tat_ca.index(c["trang"][0]) if c["trang"][0] in tat_ca else -1
             c["trang"] = sorted({*c["trang"], *[tat_ca[j] for j in (i - 1, i + 1) if 0 <= j < len(tat_ca)]})
     out = Path(ra)
