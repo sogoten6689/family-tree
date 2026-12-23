@@ -80,6 +80,11 @@ Trang web `/nghien-cuu/doi-chieu` (không cần đăng nhập) đọc API chỉ-
 Dữ liệu không nằm trong git: đặt ở `data/doi_chieu/` (thư mục `data/` của backend, đã mount vào container)
 hoặc trỏ biến môi trường `DOI_CHIEU_DIR`. Chưa có thư mục thì trang báo "Chưa có bài nộp nào".
 
+Tab **Chấm chéo Claude × Gemini** (và bảng tổng hợp dưới danh sách) đọc kết quả pipeline
+`research/song_ngu_cham_cheo` ở `data/01_interim/cham_cheo_sv/<sinh-vien>/<ma-cuon>/` hoặc `CHAM_CHEO_DIR`
+(API `/api/public/doi-chieu/cham-cheo`, `/{sv}/{cuon}/cham-cheo`). Chạy local với repo dữ liệu:
+`DOI_CHIEU_DIR=../data/00_raw/song_ngu_sv CHAM_CHEO_DIR=../data/01_interim/cham_cheo_sv uvicorn api:app --port 8002`.
+
 ```
 doi_chieu/danh_muc.json                        {"<ma-cuon>": {"ten": "Tên cuốn", "link": "https://drive…"}}
 doi_chieu/<sinh-vien>/meta.json                {"ten": "Họ tên"}   (tuỳ chọn)

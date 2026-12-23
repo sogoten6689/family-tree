@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.auth.dependencies import AdminUser
-from app.doi_chieu import bo_du_lieu, cham_mau, nhan_xet, service, soat, tien_do, vote
+from app.doi_chieu import bo_du_lieu, cham_cheo, cham_mau, nhan_xet, service, soat, tien_do, vote
 
 # Công khai, không cần đăng nhập (theo yêu cầu): chỉ đọc. Phần ghi nằm ở admin_router bên dưới.
 # Chưa đặt DOI_CHIEU_DIR (hoặc thư mục không tồn tại) thì trả danh sách rỗng.
@@ -35,6 +35,12 @@ def get_progress() -> dict:
     return tien_do.overview(service.data_dir())
 
 
+@router.get("/cham-cheo")
+def get_cham_cheo_overview() -> dict:
+    """Tiến độ chấm chéo Claude × Gemini của mọi cuốn (giai đoạn, số cặp Gemini báo lỗi, hạng A/B/C)."""
+    return {"books": cham_cheo.overview()}
+
+
 @router.get("/{student}/{book}")
 def get_book(student: str, book: str) -> dict:
     root = _root()
@@ -52,6 +58,7 @@ def get_book(student: str, book: str) -> dict:
         "cham": cham_mau.summary(bdir, detail["pairs"], service.ERROR_THRESHOLD),
         "vote": vote.summary(bdir),
         "bo": bo_du_lieu.summary(bdir),
+        "cham_cheo": cham_cheo.summary(student, book),
     }
 
 
@@ -63,6 +70,15 @@ def get_vote(student: str, book: str) -> dict:
     if pages is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Cuốn này chưa có kết quả vote.")
     return {"summary": vote.summary(bdir), "pages": pages}
+
+
+@router.get("/{student}/{book}/cham-cheo")
+def get_cham_cheo(student: str, book: str) -> dict:
+    """Từng cặp: nhãn Gemini, nhãn Claude, vòng 2, hạng cuối (nặng, tải riêng khi mở tab)."""
+    bdir = cham_cheo.book_dir(student, book)
+    if bdir is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Cuốn này chưa vào chấm chéo.")
+    return cham_cheo.load(bdir)
 
 
 @router.get("/{student}/{book}/bo-du-lieu/{kind}.tsv")

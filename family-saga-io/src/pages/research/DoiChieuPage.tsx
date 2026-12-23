@@ -33,6 +33,7 @@ import {
   toCsv,
   type Verdict,
 } from "./doiChieuGrading";
+import ChamCheoTab, { ChamCheoOverview } from "./ChamCheoTab";
 import NhanXetTab from "./NhanXetTab";
 import SoatTab from "./SoatTab";
 import VoteTab from "./VoteTab";
@@ -513,10 +514,22 @@ const PagesTab = ({ detail }: { detail: BookDetail }) => {
   );
 };
 
-const BookView = ({ student, book, threshold, onBack }: { student: string; book: string; threshold: number; onBack: () => void }) => {
+const BookView = ({
+  student,
+  book,
+  threshold,
+  initialTab,
+  onBack,
+}: {
+  student: string;
+  book: string;
+  threshold: number;
+  initialTab?: string | null;
+  onBack: () => void;
+}) => {
   const { data, error, isLoading } = useQuery({ queryKey: ["doi-chieu", student, book], queryFn: () => getBook(student, book) });
   const { isAdmin } = useAuth();
-  const [tab, setTab] = useState("pairs");
+  const [tab, setTab] = useState(initialTab || "pairs");
   const [focus, setFocus] = useState<{ line: number; n: number }>();
   const showLine = (line: number) => {
     setFocus((f) => ({ line, n: (f?.n ?? 0) + 1 }));
@@ -567,6 +580,9 @@ const BookView = ({ student, book, threshold, onBack }: { student: string; book:
             onChange={setTab}
             items={[
               { key: "pairs", label: "Cặp song song", children: <PairsTab detail={data} focus={focus} /> },
+              ...(data.cham_cheo
+                ? [{ key: "cham-cheo", label: `Chấm chéo Claude × Gemini`, children: <ChamCheoTab detail={data} /> }]
+                : []),
               ...(data.bo ? [{ key: "xem-trang", label: "Xem trang song song", children: <XemTrangTab detail={data} /> }] : []),
               { key: "missing", label: `Bản máy chưa dóng (${data.missing.length})`, children: <MissingTab detail={data} /> },
               { key: "grade", label: "Chấm mẫu lỗi", children: <GradeTab detail={data} threshold={threshold} /> },
@@ -604,7 +620,7 @@ const DoiChieuPage = () => {
         không phải điểm trừ. <Link to="/nghien-cuu/quan-ly">← Thông tin nghiên cứu</Link>
       </Typography.Paragraph>
       {student && book ? (
-        <BookView student={student} book={book} threshold={threshold} onBack={() => setParams({})} />
+        <BookView student={student} book={book} threshold={threshold} initialTab={params.get("tab")} onBack={() => setParams({})} />
       ) : error ? (
         <Alert type="error" showIcon title="Không tải được dữ liệu" description={String(error)} />
       ) : (
@@ -633,6 +649,7 @@ const DoiChieuPage = () => {
           )}
         </Card>
       )}
+      {data && !(student && book) && <ChamCheoOverview onOpen={(sv, cuon) => setParams({ sv, cuon, tab: "cham-cheo" })} />}
     </div>
   );
 };

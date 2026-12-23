@@ -161,6 +161,70 @@ export interface BookDetail extends BookInfo {
   cham: ChamSummary;
   vote: VoteSummary | null;
   bo: BoSummary | null;
+  /** Tóm tắt chấm chéo Claude × Gemini; null khi cuốn chưa vào pipeline (hoặc máy chủ không có dữ liệu chấm chéo). */
+  cham_cheo?: ChamCheoSummary | null;
+}
+
+/** Giai đoạn chấm chéo của một cuốn. */
+export type ChamCheoStage = "chua_cham" | "gemini_dang_cham" | "cho_claude" | "da_doi_chieu";
+export type Hang = "A" | "B" | "C";
+
+export interface ChamCheoSummary {
+  so_cap: number;
+  so_lo: number;
+  lo_gemini_xong: number;
+  gemini_cham: number;
+  gemini_bao_loi: number;
+  claude_cham: number;
+  /** Cặp Gemini báo lỗi mà Claude chưa đối chiếu ảnh. */
+  cho_claude: number;
+  /** Cặp gắn được trang ảnh chắc chắn (điểm khớp OCR cao hoặc đã gán tay). */
+  gan_trang_chac: number;
+  gan_trang_tay: number;
+  hang: Record<Hang, number> | null;
+  kappa: number | null;
+  giai_doan: ChamCheoStage;
+}
+
+/** Nhãn một giám khảo cho một cặp (cùng bảng tiêu chí cho Gemini và Claude). */
+export interface ChamCheoNhan {
+  han_dung: boolean;
+  /** Dạng "chữ_trong_bài→chữ_đúng_theo_ảnh". */
+  loi_han: string[];
+  han_sua: string;
+  viet_nhan: "dung" | "OMISSION" | "ADDITION" | "SAI_NGHIA" | "MISSING" | string;
+  viet_sua: string;
+  tron_y: boolean;
+  tin_cay: "cao" | "vua" | "thap" | string;
+  ghi_chu: string;
+  lo: string | null;
+  che_do: string | null;
+  giam_khao: string | null;
+  co_loi: boolean;
+}
+
+export interface ChamCheoRow {
+  dong: number;
+  han: string;
+  viet: string;
+  trang: string[];
+  chac: boolean;
+  trang_tay: string | null;
+  gemini: ChamCheoNhan | null;
+  claude: ChamCheoNhan | null;
+  vong2: { dong_y: boolean; ly_do: string } | null;
+  ket_qua: { hang: Hang; nguon: string; han: string; viet: string } | null;
+}
+
+export interface ChamCheoResult {
+  rows: ChamCheoRow[];
+  summary: ChamCheoSummary;
+  tong_ket: Record<string, unknown> | null;
+}
+
+export interface ChamCheoBook extends ChamCheoSummary {
+  student: string;
+  book: string;
 }
 
 const BASE = "/api/public/doi-chieu";
@@ -172,6 +236,11 @@ export const getBook = (student: string, book: string) =>
 
 export const getVote = (student: string, book: string) =>
   apiRequest<VoteResult>(`${BASE}/${encodeURIComponent(student)}/${encodeURIComponent(book)}/vote`, {}, null);
+
+export const getChamCheo = (student: string, book: string) =>
+  apiRequest<ChamCheoResult>(`${BASE}/${encodeURIComponent(student)}/${encodeURIComponent(book)}/cham-cheo`, {}, null);
+
+export const getChamCheoOverview = () => apiRequest<{ books: ChamCheoBook[] }>(`${BASE}/cham-cheo`, {}, null);
 
 export const cleanTsvUrl = (student: string, book: string, kind: "da-soat" | "may") =>
   `${getBackendBaseUrl()}${BASE}/${encodeURIComponent(student)}/${encodeURIComponent(book)}/bo-du-lieu/${kind}.tsv`;
