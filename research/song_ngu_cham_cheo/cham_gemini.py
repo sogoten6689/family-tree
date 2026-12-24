@@ -15,8 +15,10 @@ from __future__ import annotations
 import argparse
 import configparser
 import json
+import os
 import re
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -25,6 +27,21 @@ TOOL_DIR = Path(__file__).resolve().parents[1] / "hannom-bilingual-dataset" / "T
 PROFILE_DIR = Path.home() / ".cache" / "gemini_api_chrome"
 GIAM_KHAO = "gemini-web"
 CHO_MODEL, MAX_CHO_MODEL = 600, 12  # bị thay model: chờ 10 phút một lần, tối đa 2 giờ
+
+
+NHIP = [time.time()]  # lần cuối còn tiến triển; canh_gac() thoát hẳn nếu đứng quá lâu
+
+
+def canh_gac(gioi_han: float) -> None:
+    """22/12: mở lại Chrome bị treo trong undetected_chromedriver hơn một ngày, không báo lỗi.
+    Đứng quá gioi_han giây thì thoát mã 3 để chay_tat_ca.sh sang cuốn sau, lượt sau chạy lại lô thiếu."""
+    def chay():
+        while True:
+            time.sleep(60)
+            if time.time() - NHIP[0] > gioi_han:
+                print(f"DỪNG: đứng quá {gioi_han / 60:.0f} phút (Chrome treo?)", flush=True)
+                os._exit(3)
+    threading.Thread(target=chay, daemon=True).start()
 
 
 def tao_tool(ra: Path, dang_nhap_tay: bool, timeout: int):
@@ -166,10 +183,66 @@ def boc_json(text: str | None, dong: list[int] | None = None) -> list | None:
     return du[-1] if du else max(ung_vien, key=len)
 
 
+def json_tu_cay(text: str | None) -> str | None:
+    """Dựng lại JSON từ chữ của khung cây (Tree): các dòng 'dong : 62', '0 : {', 'loi_han : []'.
+
+    Dấu đóng '}' ']' có thể không hiện, nên đoán theo khoá: khoá là số mà đỉnh ngăn xếp là object
+    thì đó là phần tử kế tiếp của mảng cha; khoá chữ mà đỉnh là mảng thì mảng đã đóng.
+    """
+    goc, ngan, dang = None, [], False
+    for dong in (text or "").splitlines():
+        s = dong.strip()
+        if not dang:
+            dang = s == "["
+            if dang:
+                goc = []
+                ngan = [goc]
+            continue
+        if s in ("]", "}", "],", "},"):
+            if len(ngan) > 1:
+                ngan.pop()
+            continue
+        m = re.match(r"^([^\s:]+)\s*:\s*(.*)$", s)
+        if not m:
+            continue
+        k, v = m.group(1), m.group(2).strip()
+        so = k.isdigit()
+        while len(ngan) > 1 and ((so and not isinstance(ngan[-1], list)) or (not so and isinstance(ngan[-1], list))):
+            ngan.pop()
+        top = ngan[-1]
+        if v in ("{", "[", "{…}", "[…]"):
+            moi = {} if v.startswith("{") else []
+            top.append(moi) if isinstance(top, list) else top.__setitem__(k, moi)
+            if len(v) == 1:
+                ngan.append(moi)
+            continue
+        try:
+            gt = json.loads(v)
+        except ValueError:
+            gt = v.strip('"')
+        top.append(gt) if isinstance(top, list) else top.__setitem__(k, gt)
+    return json.dumps(goc, ensure_ascii=False) if goc else None
+
+
 def json_tu_dom(tool) -> str | None:
-    """Gemini hiện JSON dạng cây (Tree) nên .text là 'dong : 15'; JSON thô vẫn nằm trong thẻ code/pre."""
+    """Gemini hiện JSON dạng cây (Tree) nên .text là 'dong : 15'.
+
+    Bấm nút 'Mã'/'Code' của khung JSON để hiện mã thô rồi đọc thẻ code/pre; vẫn kèm chữ khung cây
+    (dựng lại bằng json_tu_cay) phòng khi giao diện đổi (22/12: chỉ còn dạng cây, lô 08 tq-859 hỏng).
+    """
     try:
-        return tool.driver.execute_script(
+        tool.driver.execute_script(
+            """
+            const last = [...document.querySelectorAll('model-response')].pop();
+            if (!last) return;
+            for (const b of last.querySelectorAll('button, [role=tab], [role=radio]')) {
+              const t = (b.innerText || b.getAttribute('aria-label') || '').trim();
+              if (t === 'Mã' || t === 'Code') b.click();
+            }
+            """
+        )
+        time.sleep(2)
+        tho = tool.driver.execute_script(
             """
             const last = [...document.querySelectorAll('model-response')].pop();
             if (!last) return null;
@@ -178,6 +251,7 @@ def json_tu_dom(tool) -> str | None:
             return [...c, last.innerText || ''].join('\\n');
             """
         )
+        return "\n".join(x for x in (json_tu_cay(tho), tho) if x)  # mã thô đứng sau: boc_json lấy mảng cuối
     except Exception:  # noqa: BLE001
         return None
 
@@ -298,6 +372,7 @@ def main() -> None:
     print(f"{len(cac_lo)} lô, đã có {len(da_co)}, chạy {can}")
     if not can:
         return
+    canh_gac(a.timeout + 1800 + (900 if a.dang_nhap_tay else 0))
     tool = tao_tool(ra.parent, a.dang_nhap_tay, a.timeout)
     hong_lien = 0
     thu_tu, khoa = [x.strip() for x in a.che_do.split(",") if x.strip()], {}
@@ -316,9 +391,10 @@ def main() -> None:
                     print(f"HẾT HẠN MỨC {'/'.join(thu_tu)}: nghỉ tới {den:%H:%M %d/%m}", flush=True)
                     while datetime.now() < den:  # theo đồng hồ, để máy ngủ dậy vẫn đúng giờ
                         time.sleep(30)
+                        NHIP[0] = time.time()
                     tool = tao_tool(ra.parent, False, a.timeout)
                 lan += 1
-                t0 = time.time()
+                t0 = NHIP[0] = time.time()
                 try:
                     kq, mode, loi = cham_lo(tool, de, meta["anh"], meta["dong"], loai)
                 except Exception as e:  # noqa: BLE001 — Chrome chết giữa chừng: tính là một lần hỏng
