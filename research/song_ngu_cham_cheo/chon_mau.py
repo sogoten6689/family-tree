@@ -31,10 +31,10 @@ def main(thu_muc: str, ty_le: str = "0.05") -> None:
     bao_loi = sorted(k for k in g if co_loi(g[k]))
     dung = sorted(k for k in g if not co_loi(g[k]))
     rng = random.Random(int(hashlib.sha1(d.name.encode()).hexdigest()[:8], 16))
-    # Neon hay bỏ sót lỗi hơn Carbon (đo 21/12) nên kiểm 15% thay vì 5%.
+    # Neon hay bỏ sót lỗi hơn Carbon (đo 21/12) nên kiểm 15% thay vì 5%. Helium (dự phòng từ 25/12, chưa đo) cũng 15%.
     mau = []
-    for nhom, tl in (([k for k in dung if g[k]["che_do"].startswith("Neon")], TY_LE_NEON),
-                     ([k for k in dung if not g[k]["che_do"].startswith("Neon")], float(ty_le))):
+    for nhom, tl in (([k for k in dung if g[k]["che_do"].startswith(("Neon", "Helium"))], TY_LE_NEON),
+                     ([k for k in dung if not g[k]["che_do"].startswith(("Neon", "Helium"))], float(ty_le))):
         mau += rng.sample(nhom, min(len(nhom), max(5, math.ceil(len(nhom) * tl)))) if nhom else []
     mau.sort()
     (d / "claude_can_cham.json").write_text(json.dumps(
