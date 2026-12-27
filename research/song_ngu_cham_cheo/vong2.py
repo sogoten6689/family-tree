@@ -88,9 +88,8 @@ def tao_de(thu_muc: str, anh_dir: str, moi_lo: int = 8) -> None:
     c = [r for r in doc(d / "doi_chieu.jsonl") if r["hang"] == "C" and r["nguon"] == "bat_dong"]
     out = d / "vong2_de"
     out.mkdir(exist_ok=True)
-    for k in range(0, len(c), moi_lo):
-        nhom = c[k:k + moi_lo]
-        so = f"{k // moi_lo + 1:02d}"
+    for i, nhom in enumerate(chia_lo(c, moi_lo), 1):  # ≤ moi_lo dòng và ≤ MAX_ANH ảnh mỗi lô
+        so = f"{i:02d}"
         trang = sorted({t for r in nhom for t in r["trang"]})
         than = "\n".join(
             f'[dong {r["dong"]}] (trang {", ".join(r["trang"])})\nHán (sinh viên): {r["han_sv"]}\n'

@@ -26,6 +26,9 @@ from pathlib import Path
 TOOL_DIR = Path(__file__).resolve().parents[1] / "hannom-bilingual-dataset" / "TOOL_Gemini_API"
 PROFILE_DIR = Path.home() / ".cache" / "gemini_api_chrome"
 GIAM_KHAO = "gemini-web"
+# Khoá bắt buộc của mỗi phần tử kết quả, theo loại đề: vòng 1 (tao_de), vòng 2 (vong2 de), xác nhận (vong2 xn).
+KHOA_THEO_DE = {"vong2_de": {"han", "viet"}, "xn_de": {"dong_y"}}
+KHOA_DE = {"han_dung", "viet_nhan"}
 CHO_MODEL, MAX_CHO_MODEL = 600, 12  # bị thay model: chờ 10 phút một lần, tối đa 2 giờ
 
 
@@ -175,7 +178,7 @@ def boc_json(text: str | None, dong: list[int] | None = None) -> list | None:
         except ValueError:
             i = m.start() + 1
             continue
-        if all(isinstance(x, dict) and "dong" in x and "han_dung" in x and "viet_nhan" in x for x in a):
+        if a and all(isinstance(x, dict) and "dong" in x and (KHOA_DE <= x.keys()) for x in a):
             ung_vien.append(a)
     if not ung_vien:
         return None
@@ -361,6 +364,8 @@ def main() -> None:
     a = ap.parse_args()
 
     de_dir, ra = Path(a.thu_muc_de), Path(a.ra_jsonl)
+    global KHOA_DE
+    KHOA_DE = KHOA_THEO_DE.get(de_dir.name, KHOA_DE)
     loi_dir = ra.parent / "loi"
     loi_dir.mkdir(parents=True, exist_ok=True)
     PROFILE_DIR.mkdir(parents=True, exist_ok=True)
