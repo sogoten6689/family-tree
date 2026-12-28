@@ -15,6 +15,7 @@ Hạng:
   A  hai bên cùng chấm đúng cả hai vế → giữ nguyên bài sinh viên.
   B  có lỗi, hai bên cùng đưa ra một bản sửa (ngay vòng 1, hoặc thống nhất ở vòng 2) → dùng bản sửa.
   C  còn bất đồng, hoặc cặp không trọn ý → loại khỏi bộ huấn luyện, giữ để xem lại.
+     nguon="manh_thong_nhat": mảnh câu hai bên cùng sửa giống nhau → không gửi vòng 2.
 """
 from __future__ import annotations
 
@@ -81,6 +82,10 @@ def main(thu_muc: str) -> None:
             hang, han, viet, nguon = "A", c["han"], c["viet"], "sinh_vien"
         elif trung and tron:
             hang, han, viet, nguon = "B", hx, vx, "hai_ben_cung_sua"
+        elif trung:  # (đã qua nhánh trên nên ở đây không trọn ý)
+            # Hai bên cùng bản sửa nhưng cặp không trọn ý: vòng 2 không đổi được tron_y (lấy từ vòng 1), nên không gửi.
+            # Vẫn hạng C (không trọn ý), giữ bản sửa để sau ghép mảnh.
+            hang, han, viet, nguon = "C", hx, vx, "manh_thong_nhat"
         else:
             hang, han, viet, nguon = "C", c["han"], c["viet"], "bat_dong"
         dem[hang] += 1
