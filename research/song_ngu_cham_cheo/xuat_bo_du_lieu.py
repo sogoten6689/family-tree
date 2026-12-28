@@ -4,19 +4,24 @@
 
 Ra:
   cap_cau.jsonl     mọi cặp (cả hạng C), mỗi cặp: id, sinh_vien, cuon, dong, trang, hang, han, viet, han_sv, viet_sv, nguon
-  train/dev/test.jsonl  chỉ hạng A+B, chia THEO CUỐN (cùng một cuốn không nằm ở hai phần → không rò rỉ)
+  train/dev/test.jsonl  chỉ hạng A+B, chia THEO CUỐN (cùng một cuốn không nằm ở hai phần → không rò rỉ).
+                    Danh sách cuốn dev/test ghi cố định ở PHAN_CUON; cuốn chưa có tên ở đó vào train.
   thong_ke.json     số cặp theo hạng/cuốn, tỷ lệ lỗi từng giám khảo, kappa từng cuốn
 
 Không có người duyệt: đây là bộ "hai máy thống nhất", không phải gold. Không đặt vào 02_gold.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import sys
 from pathlib import Path
 
-TY_LE = (0.8, 0.1, 0.1)
+# Chọn tay 28/12/2026 trên 15 cuốn (3.130 cặp A+B) để dev/test mỗi phần ~10% số cặp, mỗi phần có
+# hai sinh viên. Không đổi tên cũ khi thêm cuốn mới, để kết quả trên dev/test so sánh được giữa các bản.
+PHAN_CUON = {
+    "dev": ["pdf-1000-mai", "nlv-1042", "nom-1255"],
+    "test": ["nom-595", "tq-347", "tq-950"],
+}
 
 
 def main(vao: str, ra: str) -> None:
@@ -35,12 +40,8 @@ def main(vao: str, ra: str) -> None:
     with open(out / "cap_cau.jsonl", "w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    # Chia theo cuốn, ổn định theo hash tên cuốn (thêm cuốn mới không xáo trộn cuốn cũ).
-    cuon = sorted({r["cuon"] for r in rows}, key=lambda c: hashlib.sha1(c.encode()).hexdigest())
-    phan = {}
-    for c in cuon:
-        x = int(hashlib.sha1(c.encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
-        phan[c] = "train" if x < TY_LE[0] else ("dev" if x < TY_LE[0] + TY_LE[1] else "test")
+    gan = {c: k for k, ds in PHAN_CUON.items() for c in ds}
+    phan = {c: gan.get(c, "train") for c in sorted({r["cuon"] for r in rows})}
     dem = {"train": 0, "dev": 0, "test": 0}
     files = {k: open(out / f"{k}.jsonl", "w", encoding="utf-8") for k in dem}
     for r in rows:
