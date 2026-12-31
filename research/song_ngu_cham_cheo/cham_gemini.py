@@ -27,7 +27,7 @@ TOOL_DIR = Path(__file__).resolve().parents[1] / "hannom-bilingual-dataset" / "T
 PROFILE_DIR = Path.home() / ".cache" / "gemini_api_chrome"
 GIAM_KHAO = "gemini-web"
 # Khoá bắt buộc của mỗi phần tử kết quả, theo loại đề: vòng 1 (tao_de), vòng 2 (vong2 de), xác nhận (vong2 xn).
-KHOA_THEO_DE = {"vong2_de": {"han", "viet"}, "xn_de": {"dong_y"}, "xn_claude_de": {"dong_y"}}
+KHOA_THEO_DE = {"vong2_de": {"han", "viet"}, "xn_de": {"dong_y"}, "xn_claude_de": {"dong_y"}, "xn_ghep_de": {"dong_y"}}
 KHOA_DE = {"han_dung", "viet_nhan"}
 CHO_MODEL, MAX_CHO_MODEL = 600, 12  # bị thay model: chờ 10 phút một lần, tối đa 2 giờ
 

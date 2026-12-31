@@ -68,14 +68,35 @@ Ghi vào `<thu_muc_cuon>/ghep/kq_NN.jsonl`, mỗi dòng một đơn vị:
 - Câu trả lời cuối chỉ gồm ba con số: số đơn vị, số đơn vị trọn ý, số đơn vị `chac = "vua"`.
 - Không sửa file nào khác.
 
-## Sau khi ghép (chưa làm)
+## Sau khi ghép: Gemini xác nhận và gộp (người giao làm)
 
-Đơn vị do Claude ghép chưa đủ để lên hạng B. Gemini còn phải xem ảnh và xác nhận, giống bước `xn` của vòng 2. Bước này còn phải viết thêm:
+Đơn vị do Claude ghép chưa đủ để lên hạng B. Gemini phải xem ảnh và đồng ý trước. Làm sau khi mọi việc của một cuốn đã có `kq_NN.jsonl` và lệnh `kiem` báo không thiếu, không lặp:
 
-1. Tạo lô xác nhận từ `kq_*.jsonl`: chỉ lấy các đơn vị `tron = true`.
-2. Chạy `cham_gemini.py`. Thư mục lô phải được ánh xạ khoá `dong_y` trong `KHOA_THEO_DE`.
-3. Gộp vào bộ dữ liệu: đơn vị được Gemini đồng ý và trọn ý lên hạng B, nguồn `ghep_manh`, thay cho các dòng thành phần.
-   - Dòng ngữ cảnh (A/B) đã bị ghép vào đơn vị thì không xuất riêng nữa.
+```
+cd research/song_ngu_cham_cheo
+C=<data>/01_interim/cham_cheo_sv/<sinh_vien>/<cuon>
+python3 ghep_manh.py xn  $C        # ghep/don_vi.jsonl + ghep/xn_ghep_de/ (chỉ đơn vị tron=true, 8 đơn vị/lô)
+~/.pyenv/versions/3.10.0/bin/python3 cham_gemini.py $C/ghep/xn_ghep_de $C/ghep/xn_ghep_gemini.jsonl --che-do Carbon,Neon,Helium
+python3 ghep_manh.py gop $C        # ghep/ghep.jsonl
+python3 xuat_bo_du_lieu.py <data>/01_interim/cham_cheo_sv <thu_muc_xuat>
+```
+
+- Gọi Gemini tốn hạn mức, nên phải được anh Lâm đồng ý trước.
+- Lượt Gemini thiếu lô thì chạy lại đúng lệnh đó. Lô đã có kết quả sẽ được bỏ qua.
+- Không chạy lại `xn` giữa chừng, vì lệnh này dựng lại lô.
+- Trong lô, `dong` là số đơn vị `u` (`NN×1000 + thứ tự trong kq_NN`), không phải số dòng.
+
+`gop` gán kết quả cho từng đơn vị:
+
+| `ket_qua` | Hạng | Ý nghĩa |
+|---|---|---|
+| `dat` | B | Claude ghi `tron = true` và Gemini đồng ý. |
+| `gemini_bac` | C | Gemini không đồng ý. Lý do ghi ở `gemini_ly_do`. |
+| `khong_tron` | C | Claude ghi `tron = false`. |
+| `chua_xac_nhan` | C | Gemini chưa trả lời đơn vị này. |
+| `trung_dong` | C | Có dòng đã nằm trong một đơn vị B khác. Chuyện này xảy ra khi một dòng ngữ cảnh bị ghép ở hai việc. |
+
+Khi xuất, mỗi đơn vị B thay cho các dòng thành phần của nó, kể cả dòng ngữ cảnh A/B. Đơn vị có `id` dạng `<cuon>:gDDDD-DDDD`, `nguon = "ghep_manh"`, và `dong` là danh sách số dòng. Đơn vị hạng C không được xuất, nên các dòng gốc của nó giữ nguyên hạng cũ. `thong_ke.json` ghi `ghep_manh` cho từng cuốn: số đơn vị B và số dòng bị thay.
 
 ## Ghi chú
 

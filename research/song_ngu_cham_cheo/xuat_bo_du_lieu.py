@@ -3,7 +3,8 @@
   python3 xuat_bo_du_lieu.py <01_interim/cham_cheo_sv> <03_derived/song_ngu_sv_vN>
 
 Ra:
-  cap_cau.jsonl     mọi cặp (cả hạng C), mỗi cặp: id, sinh_vien, cuon, dong, trang, hang, han, viet, han_sv, viet_sv, nguon
+  cap_cau.jsonl     mọi cặp (cả hạng C), mỗi cặp: id, sinh_vien, cuon, dong, trang, hang, han, viet, han_sv, viet_sv, nguon.
+                    Đơn vị ghép mảnh hạng B (ghep/ghep.jsonl) thay các dòng thành phần: id "<cuon>:gDDDD-DDDD", dong là danh sách.
   train/dev/test.jsonl  chỉ hạng A+B, chia THEO CUỐN (cùng một cuốn không nằm ở hai phần → không rò rỉ).
                     Danh sách cuốn dev/test ghi cố định ở PHAN_CUON; cuốn chưa có tên ở đó vào train.
   thong_ke.json     số cặp theo hạng/cuốn, tỷ lệ lỗi từng giám khảo, kappa từng cuốn
@@ -32,8 +33,25 @@ def main(vao: str, ra: str) -> None:
         sv, cuon = dc.parent.parent.name, dc.parent.name
         tk = json.loads((dc.parent / "tong_ket.json").read_text(encoding="utf-8"))
         thong_ke["cuon"][f"{sv}/{cuon}"] = tk
-        for l in dc.read_text(encoding="utf-8").splitlines():
-            r = json.loads(l)
+        goc = [json.loads(l) for l in dc.read_text(encoding="utf-8").splitlines() if l.strip()]
+        # Đơn vị ghép mảnh hạng B (ghep_manh.py gop) thay cho các dòng thành phần, đặt ở vị trí dòng đầu.
+        p = dc.parent / "ghep" / "ghep.jsonl"
+        ghep = [u for u in map(json.loads, filter(str.strip, p.read_text(encoding="utf-8").splitlines()))
+                if u["hang"] == "B"] if p.exists() else []
+        theo_dau = {min(u["dong"]): u for u in ghep}
+        bi_thay = {x for u in ghep for x in u["dong"]}
+        tk["ghep_manh"] = {"don_vi_B": len(ghep), "dong_bi_thay": len(bi_thay)}
+        theo_dong = {r["dong"]: r for r in goc}
+        for r in goc:
+            u = theo_dau.get(r["dong"])
+            if u:
+                tp = [theo_dong[x] for x in sorted(u["dong"])]
+                rows.append({"id": f"{cuon}:g{min(u['dong']):04d}-{max(u['dong']):04d}", "sinh_vien": sv, "cuon": cuon,
+                             "dong": sorted(u["dong"]), "trang": sorted({t for x in tp for t in x["trang"]}),
+                             "hang": "B", "nguon": "ghep_manh", "han": u["han"], "viet": u["viet"],
+                             "han_sv": "".join(x["han_sv"] for x in tp), "viet_sv": " ".join(x["viet_sv"] for x in tp)})
+            if r["dong"] in bi_thay:
+                continue
             rows.append({"id": f"{cuon}:{r['dong']:04d}", "sinh_vien": sv, "cuon": cuon, "dong": r["dong"],
                          "trang": r["trang"], "hang": r["hang"], "nguon": r["nguon"], "han": r["han"],
                          "viet": r["viet"], "han_sv": r["han_sv"], "viet_sv": r["viet_sv"]})

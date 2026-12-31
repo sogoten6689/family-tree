@@ -2,8 +2,15 @@
 
   python3 ghep_manh.py chia <thu_muc_cuon> [--co 60]      → <thu_muc_cuon>/ghep/viec_NN.json
   python3 ghep_manh.py kiem <thu_muc_cuon>                → kiểm kq_NN.jsonl: mỗi dòng đúng một lần
+  python3 ghep_manh.py xn   <thu_muc_cuon>                → ghep/don_vi.jsonl + ghep/xn_ghep_de/ (đơn vị trọn ý)
+  python3 cham_gemini.py <thu_muc_cuon>/ghep/xn_ghep_de <thu_muc_cuon>/ghep/xn_ghep_gemini.jsonl
+  python3 ghep_manh.py gop  <thu_muc_cuon>                → ghep/ghep.jsonl (xuat_bo_du_lieu.py đọc tệp này)
 
 Hướng dẫn cho phiên chạy: HUONG_DAN_GHEP_MANH.md.
+
+Hạng của đơn vị ghép: B khi Claude ghi tron=true và Gemini xem ảnh đồng ý (dong_y=true); còn lại không
+dùng. Đơn vị B thay cho các dòng thành phần khi xuất (kể cả dòng ngữ cảnh A/B đã bị ghép vào).
+Trong lô xác nhận, "dong" là số thứ tự đơn vị trong don_vi.jsonl (cham_gemini cần khoá này), không phải số dòng.
 
 Khác bản thử 29/12 (13/36 đơn vị trọn ý):
   - mỗi chuỗi có thêm 1 dòng ngữ cảnh ở mỗi đầu (dòng hạng A/B hoặc C trọn ý), được phép ghép vào đơn vị;
@@ -100,8 +107,65 @@ def chia(thu_muc: str, co: int) -> None:
     print(f"{d.name}: {so_manh} dòng mảnh, {len(khoi)} chuỗi → {len(viec)} việc ở {ra}")
 
 
+def _doc(p: Path) -> list[dict]:
+    return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()] if p.exists() else []
+
+
+def _don_vi(ra: Path) -> list[dict]:
+    """Mọi đơn vị trong kq_*.jsonl. Số u = NN×1000 + thứ tự trong tệp, nên thêm tệp kq mới không đổi số cũ."""
+    dv = []
+    for f in sorted(ra.glob("kq_*.jsonl")):
+        nn = int(f.stem.split("_")[1])
+        dv += [dict(u, u=nn * 1000 + i, tep=f.name) for i, u in enumerate(_doc(f), 1)]
+    return dv
+
+
+def xn(thu_muc: str) -> None:
+    from vong2 import DE_XN, chia_lo, ghi_lo
+
+    d = Path(thu_muc)
+    ra = d / "ghep"
+    dv = _don_vi(ra)
+    with open(ra / "don_vi.jsonl", "w", encoding="utf-8") as f:
+        for u in dv:
+            f.write(json.dumps(u, ensure_ascii=False) + "\n")
+    rows = [{"dong": u["u"], "trang": sorted(set(u["trang"])), "han": u["han"], "viet": u["viet"]}
+            for u in dv if u.get("tron")]
+    anh = d.parents[3] / "00_raw" / "song_ngu_sv" / d.parent.name / d.name / "anh"
+    ghi_lo(ra / "xn_ghep_de", anh, chia_lo(rows, 8), DE_XN,
+           lambda r: f'[dong {r["dong"]}] (trang {", ".join(r["trang"])})\nHán: {r["han"]}\nViệt: {r["viet"]}\n')
+    print(f"{len(dv)} đơn vị, {len(rows)} trọn ý gửi Gemini xác nhận")
+
+
+def gop(thu_muc: str) -> None:
+    ra = Path(thu_muc) / "ghep"
+    dv = _doc(ra / "don_vi.jsonl")
+    xg = {r["dong"]: r for r in _doc(ra / "xn_ghep_gemini.jsonl")}
+    da_dung, dem = set(), {}
+    with open(ra / "ghep.jsonl", "w", encoding="utf-8") as f:
+        for u in dv:
+            g = xg.get(u["u"])
+            if not u.get("tron"):
+                ket = "khong_tron"
+            elif g is None:
+                ket = "chua_xac_nhan"
+            elif not g.get("dong_y"):
+                ket = "gemini_bac"
+            elif da_dung & set(u["dong"]):
+                ket = "trung_dong"  # dòng đã nằm trong một đơn vị B khác (dòng ngữ cảnh dùng ở hai việc)
+            else:
+                ket = "dat"
+                da_dung |= set(u["dong"])
+            dem[ket] = dem.get(ket, 0) + 1
+            f.write(json.dumps({"u": u["u"], "dong": u["dong"], "trang": u["trang"], "han": u["han"], "viet": u["viet"],
+                                "hang": "B" if ket == "dat" else "C", "ket_qua": ket, "chac": u.get("chac"),
+                                "gemini_ly_do": (g or {}).get("ly_do")}, ensure_ascii=False) + "\n")
+    print(f"{len(dv)} đơn vị: {dem} → {ra / 'ghep.jsonl'}")
+
+
 def kiem(thu_muc: str) -> None:
     ra = Path(thu_muc) / "ghep"
+    o_dau = {}  # dòng → tệp kq đã dùng, để bắt dòng ngữ cảnh bị ghép ở hai việc
     for f in sorted(ra.glob("viec_*.json")):
         kq = f.with_name(f.name.replace("viec_", "kq_").replace(".json", ".jsonl"))
         can = {x["dong"] for k in json.load(open(f, encoding="utf-8"))["chuoi"] for x in k["dong"] if not x.get("ngu_canh")}
@@ -114,15 +178,18 @@ def kiem(thu_muc: str) -> None:
             for x in u["dong"]:
                 dem[x] = dem.get(x, 0) + 1
         thieu = sorted(can - dem.keys())
+        hai_viec = sorted(x for x in dem if x in o_dau)
+        o_dau.update((x, kq.name) for x in dem)
         lap = sorted(k for k, v in dem.items() if v > 1)
         tron = sum(bool(u.get("tron")) for u in dv)
-        print(f"{kq.name}: {len(dv)} đơn vị, {tron} trọn ý; thiếu {thieu[:10]}{'…' if len(thieu) > 10 else ''}; lặp {lap[:10]}")
+        print(f"{kq.name}: {len(dv)} đơn vị, {tron} trọn ý; thiếu {thieu[:10]}{'…' if len(thieu) > 10 else ''}; lặp {lap[:10]}"
+              + (f"; dòng đã dùng ở việc khác {hai_viec[:10]}" if hai_viec else ""))
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("lenh", choices=["chia", "kiem"])
+    ap.add_argument("lenh", choices=["chia", "kiem", "xn", "gop"])
     ap.add_argument("thu_muc")
     ap.add_argument("--co", type=int, default=60, help="số dòng tối đa mỗi việc (không cắt giữa hai chuỗi nối được)")
     a = ap.parse_args()
-    chia(a.thu_muc, a.co) if a.lenh == "chia" else kiem(a.thu_muc)
+    chia(a.thu_muc, a.co) if a.lenh == "chia" else {"kiem": kiem, "xn": xn, "gop": gop}[a.lenh](a.thu_muc)
