@@ -3,7 +3,7 @@
   python3 ghep_manh.py chia <thu_muc_cuon> [--co 60]      → <thu_muc_cuon>/ghep/viec_NN.json
   python3 ghep_manh.py kiem <thu_muc_cuon>                → kiểm kq_NN.jsonl: mỗi dòng đúng một lần
   python3 ghep_manh.py xn   <thu_muc_cuon>                → ghep/don_vi.jsonl + ghep/xn_ghep_de/ (đơn vị trọn ý)
-  python3 cham_gemini.py <thu_muc_cuon>/ghep/xn_ghep_de <thu_muc_cuon>/ghep/xn_ghep_gemini.jsonl
+  python3 cham_gemini.py <thu_muc_cuon>/ghep/xn_ghep_de <thu_muc_cuon>/ghep/xn_ghep_gemini[_dotN].jsonl  (mỗi đợt một tệp mới)
   python3 ghep_manh.py gop  <thu_muc_cuon>                → ghep/ghep.jsonl (xuat_bo_du_lieu.py đọc tệp này)
 
 Hướng dẫn cho phiên chạy: HUONG_DAN_GHEP_MANH.md.
@@ -120,6 +120,12 @@ def _don_vi(ra: Path) -> list[dict]:
     return dv
 
 
+def _xac_nhan(ra: Path) -> list[dict]:
+    """Kết quả Gemini của mọi đợt: xn_ghep_gemini.jsonl, xn_ghep_gemini_dot2.jsonl, …
+    cham_gemini bỏ qua lô theo TÊN lô, nên mỗi đợt xn phải ghi ra một tệp kết quả mới."""
+    return [r for f in sorted(ra.glob("xn_ghep_gemini*.jsonl")) for r in _doc(f)]
+
+
 def xn(thu_muc: str) -> None:
     from vong2 import DE_XN, chia_lo, ghi_lo
 
@@ -129,18 +135,21 @@ def xn(thu_muc: str) -> None:
     with open(ra / "don_vi.jsonl", "w", encoding="utf-8") as f:
         for u in dv:
             f.write(json.dumps(u, ensure_ascii=False) + "\n")
+    da_co = {r["dong"] for r in _xac_nhan(ra)}  # đợt trước đã xác nhận thì không gửi lại
     rows = [{"dong": u["u"], "trang": sorted(set(u["trang"])), "han": u["han"], "viet": u["viet"]}
-            for u in dv if u.get("tron")]
+            for u in dv if u.get("tron") and u["u"] not in da_co]
+    if (ra / "xn_ghep_de").exists():
+        raise SystemExit("Đã có ghep/xn_ghep_de: đổi tên thư mục đợt trước (vd xn_ghep_de_dot1) rồi chạy lại.")
     anh = d.parents[3] / "00_raw" / "song_ngu_sv" / d.parent.name / d.name / "anh"
     ghi_lo(ra / "xn_ghep_de", anh, chia_lo(rows, 8), DE_XN,
            lambda r: f'[dong {r["dong"]}] (trang {", ".join(r["trang"])})\nHán: {r["han"]}\nViệt: {r["viet"]}\n')
-    print(f"{len(dv)} đơn vị, {len(rows)} trọn ý gửi Gemini xác nhận")
+    print(f"{len(dv)} đơn vị, {len(rows)} trọn ý gửi Gemini xác nhận (bỏ {len(da_co)} đã có kết quả)")
 
 
 def gop(thu_muc: str) -> None:
     ra = Path(thu_muc) / "ghep"
     dv = _doc(ra / "don_vi.jsonl")
-    xg = {r["dong"]: r for r in _doc(ra / "xn_ghep_gemini.jsonl")}
+    xg = {r["dong"]: r for r in _xac_nhan(ra)}
     da_dung, dem = set(), {}
     with open(ra / "ghep.jsonl", "w", encoding="utf-8") as f:
         for u in dv:
