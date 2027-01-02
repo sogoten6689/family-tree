@@ -5,6 +5,9 @@
   python3 ghep_manh.py xn   <thu_muc_cuon>                → ghep/don_vi.jsonl + ghep/xn_ghep_de/ (đơn vị trọn ý)
   python3 cham_gemini.py <thu_muc_cuon>/ghep/xn_ghep_de <thu_muc_cuon>/ghep/xn_ghep_gemini[_dotN].jsonl  (mỗi đợt một tệp mới)
   python3 ghep_manh.py gop  <thu_muc_cuon>                → ghep/ghep.jsonl (xuat_bo_du_lieu.py đọc tệp này)
+  python3 ghep_manh.py xem_lai <thu_muc_cuon>             → ghep/xem_lai.json: đơn vị Gemini bác + lý do; Claude xem ảnh,
+      ghi bản sửa vào ghep/sua_NN.jsonl ({"u", "han", "viet", "tron", "chac", "sua_chu"}) → chạy lại xn (tệp kết quả mới) + gop.
+      Bản sửa là đơn vị mới số u+500; chỉ lên B khi Gemini đồng ý đúng bản sửa đó. Mỗi đơn vị chỉ xem lại một lần.
 
 Hướng dẫn cho phiên chạy: HUONG_DAN_GHEP_MANH.md.
 
@@ -117,7 +120,33 @@ def _don_vi(ra: Path) -> list[dict]:
     for f in sorted(ra.glob("kq_*.jsonl")):
         nn = int(f.stem.split("_")[1])
         dv += [dict(u, u=nn * 1000 + i, tep=f.name) for i, u in enumerate(_doc(f), 1)]
+    # Bản Claude sửa lại sau khi Gemini bác (xem_lai): thêm đơn vị mới số u+500, cùng các dòng; bản cũ giữ nguyên (C).
+    goc = {u["u"]: u for u in dv}
+    for f in sorted(ra.glob("sua_*.jsonl")):
+        for s in _doc(f):
+            o = goc[s["u"]]
+            dv.append(dict(o, **{k: s[k] for k in ("han", "viet", "tron", "chac", "sua_chu") if k in s},
+                           u=s["u"] + 500, sua_tu=s["u"], tep=f.name))
     return dv
+
+
+def xem_lai(thu_muc: str) -> None:
+    """Gom các đơn vị Gemini bác (theo ghep.jsonl) kèm lý do → ghep/xem_lai.json cho Claude xem ảnh và sửa."""
+    ra = Path(thu_muc) / "ghep"
+    dv = {u["u"]: u for u in _don_vi(ra)}
+    da_sua = {u["sua_tu"] for u in dv.values() if "sua_tu" in u}
+    rs = {r["dong"]: r for r in _doc(Path(thu_muc) / "doi_chieu.jsonl")}
+    ds = []
+    for g in _doc(ra / "ghep.jsonl"):
+        if g["ket_qua"] != "gemini_bac" or g["u"] in da_sua or g["u"] % 1000 > 500:
+            continue  # chỉ xem lại một lần: bản sửa mà Gemini lại bác thì để C
+        u = dv[g["u"]]
+        ds.append({"u": u["u"], "dong": u["dong"], "trang": u["trang"], "han": u["han"], "viet": u["viet"],
+                   "gemini_bac": g["gemini_ly_do"],
+                   "han_sv": [rs[x]["han_sv"] for x in u["dong"]], "viet_sv": [rs[x]["viet_sv"] for x in u["dong"]]})
+    json.dump({"cuon": Path(thu_muc).name, "sinh_vien": Path(thu_muc).parent.name, "don_vi": ds},
+              open(ra / "xem_lai.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(f"{len(ds)} đơn vị bị bác cần xem lại → {ra / 'xem_lai.json'}")
 
 
 def _xac_nhan(ra: Path) -> list[dict]:
@@ -197,8 +226,8 @@ def kiem(thu_muc: str) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("lenh", choices=["chia", "kiem", "xn", "gop"])
+    ap.add_argument("lenh", choices=["chia", "kiem", "xn", "gop", "xem_lai"])
     ap.add_argument("thu_muc")
     ap.add_argument("--co", type=int, default=60, help="số dòng tối đa mỗi việc (không cắt giữa hai chuỗi nối được)")
     a = ap.parse_args()
-    chia(a.thu_muc, a.co) if a.lenh == "chia" else {"kiem": kiem, "xn": xn, "gop": gop}[a.lenh](a.thu_muc)
+    chia(a.thu_muc, a.co) if a.lenh == "chia" else {"kiem": kiem, "xn": xn, "gop": gop, "xem_lai": xem_lai}[a.lenh](a.thu_muc)

@@ -45,6 +45,7 @@ Lệnh này tạo `<thu_muc_cuon>/ghep/viec_NN.json`, mỗi việc khoảng 60�
    - Một đơn vị thường dài 1–4 dòng.
 4. Vế Hán của đơn vị: nối vế Hán của các dòng theo thứ tự.
    - Mỗi dòng dùng `ban_thong_nhat` nếu có. Nếu không có, đối ảnh để chọn giữa `claude_v1` và `gemini_v1`, hoặc tự sửa theo ảnh.
+   - Đối chiếu từng chữ với ảnh, kể cả dòng có `ban_thong_nhat`. Bản thống nhất vẫn có thể sai: đợt thử 02/01, Gemini bác 46/92 đơn vị, hầu hết vì sai chữ có sẵn từ vòng 1, ví dụ can chi 巳丑 đúng ra là 己丑.
    - Chỉ sửa chữ đọc rõ trên ảnh.
    - Bỏ 丶 và 口 dùng làm dấu ngắt. Không thêm dấu câu.
 5. Vế Việt: dịch lại cho trọn và trôi nghĩa vế Hán của cả đơn vị.
@@ -95,6 +96,16 @@ python3 xuat_bo_du_lieu.py <data>/01_interim/cham_cheo_sv <thu_muc_xuat>
 | `khong_tron` | C | Claude ghi `tron = false`. |
 | `chua_xac_nhan` | C | Gemini chưa trả lời đơn vị này. |
 | `trung_dong` | C | Có dòng đã nằm trong một đơn vị B khác. Chuyện này xảy ra khi một dòng ngữ cảnh bị ghép ở hai việc. |
+
+Sau `gop`, xem lại một lần những đơn vị Gemini bác:
+
+1. Chạy `python3 ghep_manh.py xem_lai $C` để tạo `ghep/xem_lai.json`. File này gồm các đơn vị bị bác, lời bác của Gemini và bài sinh viên.
+2. Claude xem ảnh và làm như sau:
+   - Nếu ảnh cho thấy đơn vị có lỗi, ghi bản sửa vào `ghep/sua_NN.jsonl`, mỗi dòng dạng `{"u", "han", "viet", "tron", "chac", "sua_chu"}`.
+   - Nếu Gemini sai, không ghi gì cho đơn vị đó.
+3. Đổi tên thư mục `xn_ghep_de` của đợt trước, chạy lại `xn`, rồi chạy `cham_gemini` với **tệp kết quả mới**, sau đó chạy `gop`.
+
+Bản sửa là một đơn vị mới, có số `u + 500`. Đơn vị này chỉ lên B khi Gemini đồng ý đúng bản sửa đó. Bản sửa mà vẫn bị bác thì giữ hạng C, không xem lại thêm lần nữa.
 
 Khi xuất, mỗi đơn vị B thay cho các dòng thành phần của nó, kể cả dòng ngữ cảnh A/B. Đơn vị có `id` dạng `<cuon>:gDDDD-DDDD`, `nguon = "ghep_manh"`, và `dong` là danh sách số dòng. Đơn vị hạng C không được xuất, nên các dòng gốc của nó giữ nguyên hạng cũ. `thong_ke.json` ghi `ghep_manh` cho từng cuốn: số đơn vị B và số dòng bị thay.
 
