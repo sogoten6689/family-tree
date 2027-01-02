@@ -32,7 +32,7 @@ Lệnh này tạo `<thu_muc_cuon>/ghep/viec_NN.json`, mỗi việc khoảng 60�
 
 ### Cách ghép
 
-1. Chia mỗi chuỗi thành các đơn vị liên tiếp, giữ đúng thứ tự dòng:
+1. Chia mỗi chuỗi thành các đơn vị, giữ đúng thứ tự dòng. Đơn vị gồm các dòng liên tiếp, trừ trường hợp chú thích chen giữa câu ở bước 3:
    - Mỗi dòng không phải ngữ cảnh thuộc **đúng một** đơn vị.
    - Mỗi dòng ngữ cảnh thuộc **nhiều nhất một** đơn vị.
    - Không cắt đôi một dòng.
@@ -42,7 +42,11 @@ Lệnh này tạo `<thu_muc_cuon>/ghep/viec_NN.json`, mỗi việc khoảng 60�
 
    Gán trang còn nhiễu, nên phải đối chiếu ảnh trước khi nối qua hai chuỗi.
 3. Ranh giới đơn vị chọn theo nghĩa: hết một câu, hết một mục (một đời, một người, một ngày giỗ), hoặc có dấu ngắt trên ảnh.
-   - Một đơn vị thường dài 1–4 dòng.
+   - Một đơn vị thường dài 1–4 dòng. Văn xuôi có câu dài thì được dài hơn, miễn là trọn câu.
+   - **Dòng chú thích chen giữa câu.** Chú thích chữ nhỏ hay chú dòng đôi đôi khi bị sinh viên chép xen vào giữa câu chính. Khi đó:
+     - đơn vị câu chính được bỏ qua dòng chú thích, tức `dong` không liền nhau, ví dụ `[228, 229, 231]`;
+     - dòng chú thích thành một đơn vị riêng, và đơn vị đó cũng có thể trọn ý;
+     - chỉ bỏ qua khi ảnh cho thấy rõ đó là chú thích, như chữ nhỏ hoặc cột đôi. Không bỏ qua dòng của câu chính.
 4. Vế Hán của đơn vị: nối vế Hán của các dòng theo thứ tự.
    - Mỗi dòng dùng `ban_thong_nhat` nếu có. Nếu không có, đối ảnh để chọn giữa `claude_v1` và `gemini_v1`, hoặc tự sửa theo ảnh.
    - Đối chiếu từng chữ với ảnh, kể cả dòng có `ban_thong_nhat`. Bản thống nhất vẫn có thể sai: đợt thử 02/01, Gemini bác 46/92 đơn vị, hầu hết vì sai chữ có sẵn từ vòng 1, ví dụ can chi 巳丑 đúng ra là 己丑.

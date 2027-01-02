@@ -124,7 +124,9 @@ def _don_vi(ra: Path) -> list[dict]:
     goc = {u["u"]: u for u in dv}
     for f in sorted(ra.glob("sua_*.jsonl")):
         for s in _doc(f):
-            o = goc[s["u"]]
+            o = goc.get(s["u"])
+            if o is None:  # đơn vị gốc thuộc việc đã đem ra làm lại (ghep/bo/), bỏ bản sửa
+                continue
             dv.append(dict(o, **{k: s[k] for k in ("han", "viet", "tron", "chac", "sua_chu") if k in s},
                            u=s["u"] + 500, sua_tu=s["u"], tep=f.name))
     return dv
