@@ -135,6 +135,10 @@ def xem_lai(thu_muc: str) -> None:
     ra = Path(thu_muc) / "ghep"
     dv = {u["u"]: u for u in _don_vi(ra)}
     da_sua = {u["sua_tu"] for u in dv.values() if "sua_tu" in u}
+    # đã có trong một đợt xem lại trước (xem_lai_dotN.json) thì không xem lại nữa, kể cả khi Claude giữ nguyên
+    da_sua |= {x["u"] for f in ra.glob("xem_lai_*.json") for x in json.load(open(f, encoding="utf-8"))["don_vi"]}
+    if (ra / "xem_lai.json").exists():
+        raise SystemExit("Đã có ghep/xem_lai.json: đổi tên thành xem_lai_dotN.json rồi chạy lại.")
     rs = {r["dong"]: r for r in _doc(Path(thu_muc) / "doi_chieu.jsonl")}
     ds = []
     for g in _doc(ra / "ghep.jsonl"):
